@@ -1,0 +1,42 @@
+### Lister les candidats (via la gateway)
+GET http://localhost:8080/api/candidats
+
+### Un candidat
+GET http://localhost:8080/api/candidats/1
+
+### Créer un candidat
+POST http://localhost:8080/api/candidats
+Content-Type: application/json
+
+{
+  "nom": "Mansour",
+  "prenom": "Wael",
+  "email": "wael@mail.com"
+}
+
+### Créer une réservation (candidat 1 existe)
+POST http://localhost:8080/api/reservations
+Content-Type: application/json
+
+{
+  "candidatId": 1,
+  "dateReservation": "2026-12-01T10:00:00"
+}
+
+### Réservation avec candidat inexistant -> 404
+POST http://localhost:8080/api/reservations
+Content-Type: application/json
+
+{
+  "candidatId": 999,
+  "dateReservation": "2026-12-01T10:00:00"
+}
+
+### Lister les réservations
+GET http://localhost:8080/api/reservations
+
+### Réservations d'un candidat
+GET http://localhost:8080/api/reservations/candidat/1
+
+### Changer le statut
+PATCH http://localhost:8080/api/reservations/1/statut?statut=CONFIRMEE
