@@ -1,0 +1,24 @@
+services:
+  discovery-service:
+    build: ./discovery-service
+    ports: ["8761:8761"]   # pour la démo ; à retirer ensuite
+  ms-medecin-service:
+    build: ./ms-medecin-service
+    environment:
+      JWT_SECRET: "${JWT_SECRET:-cle-de-developpement-a-changer-32-caracteres}"
+      EUREKA_URL: "http://discovery-service:8761/eureka"
+    volumes: ["medecin-data:/app/data"]
+    depends_on: [discovery-service]
+  api-gateway:
+    build: ./api-gateway
+    environment:
+      JWT_SECRET: "${JWT_SECRET:-cle-de-developpement-a-changer-32-caracteres}"
+      EUREKA_URL: "http://discovery-service:8761/eureka"
+    ports: ["8080:8080"]
+    depends_on: [discovery-service]
+  frontend:
+    build: ./frontend
+    ports: ["4200:80"]
+    depends_on: [api-gateway]
+volumes:
+  medecin-data:
