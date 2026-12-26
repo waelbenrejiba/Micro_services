@@ -1,0 +1,71 @@
+package com.hopital.rendezvous.controller;
+
+import com.hopital.rendezvous.dto.RendezVousRequest;
+import com.hopital.rendezvous.dto.RendezVousResponse;
+import com.hopital.rendezvous.service.RendezVousService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.net.URI;
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/rendezvous")
+@Tag(name = "Rendez-vous")
+public class RendezVousController {
+
+    private final RendezVousService service;
+
+    public RendezVousController(RendezVousService service) {
+        this.service = service;
+    }
+
+    @PostMapping
+    @Operation(summary = "Prendre un rendez-vous")
+    public ResponseEntity<RendezVousResponse> creer(@Valid @RequestBody RendezVousRequest demande) {
+        RendezVousResponse rdv = RendezVousResponse.depuis(service.creer(demande));
+        return ResponseEntity.created(URI.create("/rendezvous/" + rdv.id())).body(rdv);
+    }
+
+    @GetMapping("/{id}")
+    @Operation(summary = "Consulter un rendez-vous")
+    public RendezVousResponse trouver(@PathVariable("id") Long id) {
+        return RendezVousResponse.depuis(service.trouver(id));
+    }
+
+    @GetMapping
+    @Operation(summary = "Lister les rendez-vous, filtrés par patient et/ou médecin")
+    public List<RendezVousResponse> lister(
+            @RequestParam(name = "patientId", required = false) UUID patientId,
+            @RequestParam(name = "medecinId", required = false) Long medecinId) {
+        return service.lister(patientId, medecinId).stream().map(RendezVousResponse::depuis).toList();
+    }
+
+    @PutMapping("/{id}")
+    @Operation(summary = "Reporter ou modifier un rendez-vous")
+    public RendezVousResponse modifier(@PathVariable("id") Long id,
+                                       @Valid @RequestBody RendezVousRequest demande) {
+        return RendezVousResponse.depuis(service.modifier(id, demande));
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Annuler un rendez-vous (statut ANNULE, le créneau est libéré)")
+    public void annuler(@PathVariable("id") Long id) {
+        service.annuler(id);
+    }
+}

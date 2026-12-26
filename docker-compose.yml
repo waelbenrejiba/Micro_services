@@ -1,0 +1,51 @@
+# Lance ms-rendezvous-service seul, avec sa base et de faux services patient et médecin.
+#   docker compose up --build
+name: hopital-rendezvous
+
+services:
+  rendezvous-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: rendezvous_db
+      POSTGRES_USER: rendezvous
+      POSTGRES_PASSWORD: rendezvous
+    volumes:
+      - rendezvous-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rendezvous -d rendezvous_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  ms-rendezvous-service:
+    build: .
+    environment:
+      SPRING_PROFILES_ACTIVE: demo
+      TZ: Africa/Tunis
+      DB_URL: jdbc:postgresql://rendezvous-db:5432/rendezvous_db
+      DB_USER: rendezvous
+      DB_PASSWORD: rendezvous
+      PATIENT_URL: http://faux-patient:8080
+      MEDECIN_URL: http://faux-medecin:8080
+    ports:
+      - "8083:8083"
+    depends_on:
+      rendezvous-db:
+        condition: service_healthy
+      faux-patient:
+        condition: service_started
+      faux-medecin:
+        condition: service_started
+
+  faux-patient: &stub
+    image: python:3.13-alpine
+    init: true
+    command: ["python", "-u", "/stub.py"]
+    volumes:
+      - ./demo/stub.py:/stub.py:ro
+
+  faux-medecin:
+    <<: *stub
+
+volumes:
+  rendezvous-db-data:
