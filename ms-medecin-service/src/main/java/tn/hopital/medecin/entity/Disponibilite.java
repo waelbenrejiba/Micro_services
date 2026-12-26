@@ -1,4 +1,4 @@
-package tn.hopital.medecin;
+package tn.hopital.medecin.entity;
 import jakarta.persistence.Embeddable;
 import jakarta.validation.constraints.NotBlank;
 @Embeddable

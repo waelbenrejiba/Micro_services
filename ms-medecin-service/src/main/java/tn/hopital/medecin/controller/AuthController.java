@@ -1,4 +1,4 @@
-package tn.hopital.medecin;
+package tn.hopital.medecin.controller;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import org.springframework.beans.factory.annotation.Value;
@@ -9,6 +9,10 @@ import org.springframework.security.oauth2.jwt.*;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import tn.hopital.medecin.repository.CompteRepo;
+import tn.hopital.medecin.repository.MedecinRepo;
+import tn.hopital.medecin.entity.Compte;
+import tn.hopital.medecin.entity.Medecin;
 import java.time.Instant;
 @RestController @RequestMapping("/auth")
 public class AuthController {

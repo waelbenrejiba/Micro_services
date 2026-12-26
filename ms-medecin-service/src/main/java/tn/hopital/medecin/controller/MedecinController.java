@@ -1,4 +1,4 @@
-package tn.hopital.medecin;
+package tn.hopital.medecin.controller;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -6,6 +6,9 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import tn.hopital.medecin.repository.MedecinRepo;
+import tn.hopital.medecin.entity.Medecin;
+import tn.hopital.medecin.entity.Disponibilite;
 import java.util.*;
 @RestController @RequestMapping("/medecins") @Validated
 public class MedecinController {
