@@ -54,11 +54,21 @@ Réglages : timeout de 2 s, 2 tentatives (jamais après un timeout), ouverture �
 
 ## Tester avec les vrais services patient et médecin
 
-Placer `Ms-Medecin-main` et `Micro_services-Ms-Patient` à côté de `ms-rendezvous-service`, puis :
+Le `docker-compose.yml` du service médecin (Eureka, passerelle, médecin) est inclus tel quel. Placer les dossiers côte à côte :
+
+```
+Ms-Medecin-main/              branche medecin
+Micro_services-Ms-Patient/    branche Ms-Patient
+ms-rendezvous-service/        branche Ms-rendez_vous
+```
+
+Puis, dans `ms-rendezvous-service` :
 
 ```bash
 docker compose -f docker-compose.integration.yml up --build
 ```
+
+Si les dossiers ont un autre nom, l'indiquer dans les variables `MEDECIN_DIR` et `PATIENT_DIR`.
 
 Tout passe par la passerelle, http://localhost:8080 (Eureka : http://localhost:8761).
 
@@ -73,15 +83,18 @@ Tout passe par la passerelle, http://localhost:8080 (Eureka : http://localhost:8
 Sauf pour les connexions, ajouter l'en-tête `Authorization: Bearer <jeton>`.
 Garder le `/` final des adresses `/auth/token/` et `/api/patients/`, Django l'exige.
 
-Ce que `docker-compose.integration.yml` ajoute sans modifier le code des autres, à reprendre dans leurs projets :
+Le code des services médecin et patient n'est pas modifié. `docker-compose.integration.yml` ajoute seulement :
 
-- **Passerelle** : les routes `/rendezvous/**`, `/api/patients/**` et `/auth/token/**`
-- **Service patient** : la création des tables au démarrage (`migrate`) et `integration/auth.py`,
-  qui lui fait accepter les jetons de ms-medecin-service
+- ce service et sa base ;
+- ms-patient-service, qui n'est pas dans le compose du service médecin, avec sa base et un compte de démonstration ;
+- les routes `/rendezvous/**`, `/api/patients/**` et `/auth/token/**` de la passerelle, par variable d'environnement
+  (`integration/passerelle.yml`).
 
 ## Règles d'intégration
 
-- **Jeton JWT** : l'en-tête `Authorization` reçu est transmis aux services patient et médecin. Sans jeton valide : 401.
+- **Jeton JWT** : l'en-tête `Authorization` reçu est transmis au service médecin. Sans jeton valide : 401.
+- **Compte patient** : ms-patient-service n'accepte que ses propres jetons. Ce service s'y connecte donc avec son compte
+  (`PATIENT_USER`, `PATIENT_PASSWORD`) et renouvelle son jeton quand il expire.
 - **Disponibilités** : `jour` accepte `Lundi` (chaque semaine), `2027-01-11` ou `11/01/2027` ;
   `creneau` accepte `09:00-12:00`, `9h-12h30` ou `09:00`. Une valeur illisible est ignorée et signalée dans les logs.
 - **Rendez-vous** : 30 minutes, à l'heure pile ou à la demie, entièrement dans un créneau.

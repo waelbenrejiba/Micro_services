@@ -1,0 +1,19 @@
+# Complète le docker-compose.yml de la branche "medecin" sans le modifier
+# (Docker Compose fusionne les deux fichiers).
+services:
+  api-gateway:
+    environment:
+      # Routes de la passerelle : celle d'origine (medecin) + patients et rendez-vous.
+      # /auth/token est la connexion du service patient ; elle doit rester en premier.
+      SPRING_APPLICATION_JSON: >-
+        {"spring":{"cloud":{"gateway":{"routes":[
+        {"id":"patient-auth","uri":"http://ms-patient-service:8000","predicates":["Path=/auth/token/**"],"filters":["PrefixPath=/api"]},
+        {"id":"patient","uri":"http://ms-patient-service:8000","predicates":["Path=/api/patients/**"]},
+        {"id":"medecin","uri":"lb://ms-medecin-service","predicates":["Path=/auth/**,/medecins/**"]},
+        {"id":"rendezvous","uri":"lb://ms-rendezvous-service","predicates":["Path=/rendezvous/**"]}
+        ]}}}}
+
+  # Le dossier frontend n'est pas dans la branche "medecin" : on ne le lance que sur
+  # demande, avec l'option --profile frontend
+  frontend:
+    profiles: ["frontend"]

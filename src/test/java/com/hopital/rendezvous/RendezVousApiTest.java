@@ -45,7 +45,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.datasource.username=sa",
         "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=create-drop",
-        "eureka.client.enabled=false"
+        "eureka.client.enabled=false",
+        "patient.compte.utilisateur=rendezvous",
+        "patient.compte.mot-de-passe=test"
 })
 @AutoConfigureMockMvc
 class RendezVousApiTest {
@@ -57,6 +59,8 @@ class RendezVousApiTest {
     /** Ce médecin exige un jeton, comme le vrai ms-medecin-service. */
     private static final int MEDECIN_SECURISE = 5;
 
+    /** Numéro du seul jeton accepté par le faux service patient. */
+    private static final AtomicInteger jetonPatient = new AtomicInteger(1);
     private static final AtomicInteger appelsMedecin = new AtomicInteger();
     private static volatile boolean medecinEnPanne;
     private static final HttpServer autresServices = demarrerAutresServices();
@@ -161,6 +165,13 @@ class RendezVousApiTest {
     }
 
     @Test
+    void renouvelerLeJetonDuServicePatientQuandIlExpire() throws Exception {
+        creer(1, 1, NEUF_HEURES).andExpect(status().isCreated());
+        jetonPatient.incrementAndGet(); // l'ancien jeton est maintenant refusé
+        creer(2, 1, DIX_HEURES).andExpect(status().isCreated());
+    }
+
+    @Test
     void requeteInvalide() throws Exception {
         creer(1, 1, LocalDateTime.of(2020, 1, 1, 9, 0))
                 .andExpect(status().isBadRequest())
@@ -222,8 +233,12 @@ class RendezVousApiTest {
     private static HttpServer demarrerAutresServices() {
         try {
             HttpServer serveur = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+            serveur.createContext("/api/auth/token/", echange ->
+                    repondre(echange, 200, "{\"access\":\"patient-" + jetonPatient.get() + "\"}"));
             serveur.createContext("/api/patients/", echange ->
-                    repondre(echange, echange.getRequestURI().getPath().endsWith("/" + patient(99) + "/") ? 404 : 200,
+                    repondre(echange, !("Bearer patient-" + jetonPatient.get()).equals(
+                                    echange.getRequestHeaders().getFirst("Authorization")) ? 401
+                                    : echange.getRequestURI().getPath().endsWith("/" + patient(99) + "/") ? 404 : 200,
                             "{\"id\":\"" + patient(1) + "\",\"nom\":\"Trabelsi\"}"));
             serveur.createContext("/medecins/", echange -> {
                 appelsMedecin.incrementAndGet();

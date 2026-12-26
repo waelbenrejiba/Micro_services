@@ -24,17 +24,27 @@ public class ServicesDistants {
     private static final Logger log = LoggerFactory.getLogger(ServicesDistants.class);
 
     private final PatientClient patientClient;
+    private final ComptePatient comptePatient;
     private final MedecinClient medecinClient;
 
-    public ServicesDistants(PatientClient patientClient, MedecinClient medecinClient) {
+    public ServicesDistants(PatientClient patientClient, ComptePatient comptePatient, MedecinClient medecinClient) {
         this.patientClient = patientClient;
+        this.comptePatient = comptePatient;
         this.medecinClient = medecinClient;
     }
 
     @Retry(name = "patient", fallbackMethod = "repliPatient")
     @CircuitBreaker(name = "patient")
     public PatientDto trouverPatient(UUID patientId) {
-        return patientClient.trouver(patientId);
+        try {
+            return patientClient.trouver(comptePatient.enTete(), patientId);
+        } catch (FeignException.Unauthorized e) {
+            if (!comptePatient.estConfigure()) {
+                throw e;
+            }
+            comptePatient.renouveler(); // le jeton du compte a expiré
+            return patientClient.trouver(comptePatient.enTete(), patientId);
+        }
     }
 
     @Retry(name = "medecin", fallbackMethod = "repliMedecin")
@@ -50,6 +60,11 @@ public class ServicesDistants {
     }
 
     private PatientDto repliPatient(UUID patientId, FeignException.Unauthorized erreur) {
+        if (comptePatient.estConfigure()) {
+            // ce n'est pas la faute de l'utilisateur : PATIENT_USER ou PATIENT_PASSWORD est faux
+            log.error("ms-patient-service refuse le compte de ce service : {}", erreur.toString());
+            throw new ServiceIndisponibleException("Le service patient refuse la connexion de ce service");
+        }
         throw new NonAuthentifieException("Jeton de connexion absent ou expiré, reconnectez-vous");
     }
 

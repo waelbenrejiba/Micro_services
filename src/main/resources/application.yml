@@ -29,6 +29,12 @@ spring:
           ms-patient-service:
             url: ${PATIENT_URL:}
 
+# Compte de ce service auprès de ms-patient-service (vide : transmet le jeton de l'utilisateur)
+patient:
+  compte:
+    utilisateur: ${PATIENT_USER:}
+    mot-de-passe: ${PATIENT_PASSWORD:}
+
 eureka:
   client:
     service-url:
