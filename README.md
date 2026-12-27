@@ -57,14 +57,16 @@ Si la facturation est arrêtée, Kafka garde l'événement et la facture est cr�
 
 ## Démarrer
 
-Docker Desktop avec au moins 4 Go de mémoire (la pile complète en utilise environ 3,4 Go).
+Docker Desktop avec 6 Go de mémoire conseillés (4 Go au minimum) : la pile démarrée en utilise environ 3,6 Go,
+et la construction des images en demande davantage.
 
 ```bash
-docker compose up --build
+docker compose up -d --build
 ```
 
-Compter 2 à 3 minutes au premier lancement. Tous les services sont prêts quand ils apparaissent dans Eureka
-(http://localhost:8761).
+Compter 3 à 5 minutes au premier lancement (téléchargement des images et des dépendances). `docker compose ps`
+montre l'état : tous les conteneurs passent à `healthy` (sauf `api-gateway`, sans healthcheck) et les services
+apparaissent dans Eureka (http://localhost:8761). Ouvrir ensuite http://localhost:4200.
 
 Sans fichier `.env`, les valeurs de démonstration sont utilisées. Pour les changer : copier `.env.example` en `.env`
 (ce fichier n'est jamais versionné).
@@ -108,6 +110,10 @@ Valeurs de démonstration uniquement : à changer dans `.env` en dehors d'une d�
 
 ## Scénario de démonstration
 
+Dans le navigateur : http://localhost:4200, avec les comptes ci-dessus (un patient et un médecin se créent depuis
+la page de connexion). Les captures de chaque page sont dans `docs/captures/`. Déroulé de la soutenance :
+`docs/SOUTENANCE.md`.
+
 Automatique : `bash scripts/demo-e2e.sh` (bash, curl, python 3). Le script s'arrête à la première erreur.
 
 À la main : importer `postman/hopital.postman_collection.json` dans Postman, puis lancer la collection
@@ -136,6 +142,10 @@ la facture est créée après le redémarrage. Dans Grafana, un service arrêté
 | Services Java | `mvn -B verify` dans le dossier du service | config 2, médecin 7, rendez-vous 31, facturation 25 |
 | `ms-consultation-service` | `npm ci` puis `npm test` (sans base ni Kafka) | 9 |
 | `ms-patient-service` | `python manage.py test` (PostgreSQL nécessaire) | 14 |
+| `frontend` | `npm ci` puis `npx ng build` | construction |
+| Parcours complet (API) | `bash scripts/demo-e2e.sh` (pile démarrée) | 36 contrôles, test de panne compris |
+| Collection Postman | `newman run postman/hopital.postman_collection.json` | 26 requêtes, 32 assertions |
+| Parcours navigateur | `scripts/parcours-navigateur.mjs` (Playwright, installé hors du projet : voir l'en-tête du fichier) | 5 rôles, 14 captures |
 
 `discovery-service` et `api-gateway` n'ont pas de tests : `mvn -B verify` vérifie seulement leur compilation.
 
@@ -146,13 +156,18 @@ vérification TLS :
 docker run --rm -v "${PWD}:/app" -v hopital-maven-cache:/root/.m2 -w /app maven:3.9-eclipse-temurin-17 mvn -B verify
 ```
 
-Intégration continue : `.github/workflows/ci.yml` lance ces tests à chaque push, puis `docker compose build`.
+Intégration continue : `.github/workflows/ci.yml` lance les tests des services et la construction du frontend
+à chaque push, puis `docker compose build`. Ces commandes ont été lancées en local ; le workflow lui-même n'a pas
+encore tourné sur GitHub.
 
 ## Documentation
 
 - Chaque service a son `README.md`.
 - `observabilite/README.md` : métriques, tableau de bord, traces, mémoire.
 - `CHANGEMENTS.md` : modifications faites dans le code d'un collègue, avec la raison et le responsable.
+- `docs/CONFORMITE.md` : chaque exigence, son état et où la voir.
+- `docs/SOUTENANCE.md` : démonstration de 10 minutes, explication de la facturation, questions probables.
+- `frontend/README.md` : pages par rôle, appels d'API, limites.
 
 ## Limites connues
 
@@ -163,3 +178,8 @@ Intégration continue : `.github/workflows/ci.yml` lance ces tests à chaque pus
 - Frontend : ms-patient-service n'accepte que ses propres jetons ; le médecin, le comptable et l'administrateur
   voient donc l'identifiant du patient, pas son nom. Les jetons ne sont pas renouvelés (reconnexion à l'expiration).
   Voir `frontend/README.md`.
+- Frontend : la connexion d'un patient laisse une ligne « 401 » dans la console du navigateur (réponse attendue
+  de `/auth/login` avant l'essai sur `/auth/token/`). Aucune erreur JavaScript.
+- Frontend : la police vient de Google Fonts ; sans Internet, le navigateur prend une police par défaut.
+- Le cahier des charges complet n'est pas dans le dépôt : `docs/CONFORMITE.md` s'appuie sur les exigences du
+  professeur et sur les points du cahier des charges repris dans les consignes du projet.

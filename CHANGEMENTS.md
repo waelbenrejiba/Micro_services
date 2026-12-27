@@ -2,6 +2,61 @@
 
 Chaque ligne : fichier, raison, personne à prévenir. Aucune API existante n'est modifiée ni supprimée.
 
+## Résumé par collègue (à envoyer tel quel)
+
+### Aziz (api-gateway, discovery-service, ms-medecin-service)
+
+Bonjour Aziz, voici ce que j'ai modifié dans tes services pour l'intégration (détails plus bas dans ce fichier) :
+- **api-gateway** : routes `/factures/**` (facturation) et `/auth/register/patient` (inscription patient, avant la
+  route médecin qui capte `/auth/**`) ; routes patient en `lb://` ; jetons `refresh` refusés (401) ; configuration
+  centralisée (`optional:configserver`, désactivée sans `CONFIG_ENABLED=true`) ; métriques sur le port 8081 non
+  publié, traces Zipkin.
+- **ms-medecin-service** : comptes `COMPTABLE` et `ADMIN` créés au démarrage depuis des variables d'environnement ;
+  `POST /medecins` réservé à `ADMIN` ; `ADMIN` peut modifier les disponibilités de tout médecin ; 7 tests ;
+  métriques, traces, configuration centralisée ; section « API médecins » dans le README.
+- **discovery-service** : métriques Prometheus.
+- Une montée de version Java 25 faite par un outil a été annulée : vous restez en Boot 3.3.5, Cloud 2023.0.3, Java 17.
+Aucune route existante n'a changé de comportement, sauf le refus des jetons `refresh`.
+
+### Wael (ms-patient-service, observabilité, frontend)
+
+Bonjour Wael, voici ce que j'ai modifié dans tes parties :
+- **ms-patient-service** : inscription dans Eureka une seule fois (`gunicorn.conf.py`, `eureka_inscription.py`) ;
+  métriques `django-prometheus` ; README remplacé (il décrivait ms-candidats) ; `Pipfile` et `Pipfile.lock` à jour.
+- **Comptes patient** : lien optionnel `compte` vers un `User` Django (migration 0002, les fiches existantes restent
+  sans compte, vérifié sans perte de données) ; inscription publique `POST /api/auth/register/patient/` ; 409 si
+  l'e-mail existe ou si une fiche identique existe (jamais de rattachement automatique) ; la réception crée le compte
+  d'une fiche avec `POST /api/patients/{id}/compte/` ; claims `role` et `patientId` dans les jetons ; un patient ne
+  voit que sa fiche et n'écrit rien. 14 tests.
+- **Observabilité** : Prometheus, Grafana (tableau « Hôpital ») et Zipkin dans le compose (`observabilite/`).
+- **frontend** : extrait de ta branche `frontend` dans `frontend/`, branché au vrai back-end (plus de `demo.ts`),
+  rôle lu dans le jeton, pages par rôle, Dockerfile nginx, service sur le port 4200. Ton style visuel est gardé.
+
+### Amal (ms-consultation-service, config-service)
+
+Bonjour Amal, voici ce que j'ai modifié dans tes parties :
+- **ms-consultation-service** : MongoDB Atlas remplacé dans le compose par un conteneur local (ton `.env` n'est plus
+  lu pour l'URI) ; `.gitignore` et `.dockerignore` remplis ; `GET /consultations/patient/:patientId` ajouté
+  (`?patientId=` gardé) ; nouvel essai et disjoncteur `opossum` vers rendez-vous ; métriques `prom-client` ; le rôle
+  `PATIENT` est refusé (403) sur toutes les routes, y compris `/consultations/facturation` ; `npm test` avec 9 tests.
+- **config-service** (nouveau) : Spring Cloud Config, profil `native`, configuration de la passerelle, de médecin,
+  de rendez-vous et de la facturation ; aucun secret dedans.
+- Kafka a maintenant un volume et un healthcheck.
+Attention : le `.env` de ton dossier contient un vrai mot de passe Atlas ; il n'est pas versionné.
+
+### Salima (ms-rendezvous-service)
+
+Bonjour Salima, voici ce que j'ai modifié dans ton service :
+- **Vérification du JWT** (nouveau) : `SecurityConfig` (HS256, `JWT_SECRET`), jetons `refresh` refusés ; santé,
+  métriques et Swagger restent libres ; le profil `demo` marche toujours sans jeton.
+- **Rôle PATIENT** : il ne gère que ses rendez-vous (403 si le `patientId` est celui d'un autre, 404 pour le
+  rendez-vous d'un autre). Les droits du médecin, de la réception et de l'admin ne changent pas.
+- **Tests** : aucun supprimé ; ils envoient maintenant un jeton ; 5 tests ajoutés (31 au total).
+- Traces Zipkin (propagées par OpenFeign), `JWT_SECRET` dans `docker-compose.integration.yml`.
+- Une montée de version Java 25 faite par un outil a été annulée : ton service est revenu à son commit avant le lot 6.
+- Proposition non appliquée : pilote PostgreSQL 42.7.15 (failles corrigées), voir « À proposer à Salima ».
+Changement visible : sans jeton valide, l'API répond maintenant 401 (avant, elle faisait confiance à la passerelle).
+
 ## Décisions prises seul
 
 | Décision | Raison |
