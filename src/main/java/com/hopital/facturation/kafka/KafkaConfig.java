@@ -8,6 +8,7 @@ import org.apache.kafka.common.serialization.StringSerializer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -21,7 +22,8 @@ import java.util.Map;
 
 /**
  * Deux sortes d'erreurs :
- * - message invalide (JSON illisible, champ manquant) : réessayer ne sert à rien,
+ * - message invalide (JSON illisible, champ manquant, statut autre que TERMINEE) ou donnée
+ *   refusée par la base (ex. identifiant trop long) : réessayer ne sert à rien,
  *   il part tout de suite dans le topic DLT et le message suivant est traité ;
  * - panne temporaire (base arrêtée...) : nouvel essai après 1 s, 2 s, 4 s... jusqu'à 30 s
  *   entre deux essais, sans limite. L'événement n'est jamais perdu ni mis en DLT.
@@ -53,8 +55,12 @@ public class KafkaConfig {
         delai.setMaxElapsedTime(Long.MAX_VALUE); // jamais d'abandon sur une panne temporaire
 
         DefaultErrorHandler gestion = new DefaultErrorHandler(recuperation, delai);
-        // DeserializationException (JSON illisible) est déjà dans la liste par défaut
-        gestion.addNotRetryableExceptions(EvenementInvalideException.class);
+        // DeserializationException (JSON illisible) est déjà dans la liste par défaut.
+        // DataIntegrityViolationException n'arrive ici que si ce n'est pas un doublon
+        // (le doublon est absorbé par FactureService) : la donnée elle-même est refusée.
+        // Une base arrêtée lève une autre exception, qui reste réessayée sans limite.
+        gestion.addNotRetryableExceptions(EvenementInvalideException.class,
+                DataIntegrityViolationException.class);
         return gestion;
     }
 

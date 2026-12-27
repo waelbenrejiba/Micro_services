@@ -19,12 +19,17 @@ public record ConsultationTermineeEvenement(
         String statut,
         Instant dateFin) {
 
-    /** @throws EvenementInvalideException si un champ obligatoire manque */
+    public static final String STATUT_TERMINEE = "TERMINEE";
+
+    /** @throws EvenementInvalideException si un champ obligatoire manque ou si la consultation n'est pas terminée */
     public void verifier() {
         if (consultationId == null || consultationId.isBlank()
                 || rendezVousId == null || patientId == null || medecinId == null) {
             throw new EvenementInvalideException(
                     "Champ obligatoire absent (consultationId, rendezVousId, patientId, medecinId) : " + this);
+        }
+        if (!STATUT_TERMINEE.equals(statut)) {
+            throw new EvenementInvalideException("Statut " + statut + " au lieu de TERMINEE : " + this);
         }
     }
 }

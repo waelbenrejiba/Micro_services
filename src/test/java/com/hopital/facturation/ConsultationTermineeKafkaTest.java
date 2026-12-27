@@ -17,6 +17,7 @@ import org.springframework.kafka.test.EmbeddedKafkaBroker;
 import org.springframework.kafka.test.utils.KafkaTestUtils;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
@@ -80,11 +81,43 @@ class ConsultationTermineeKafkaTest extends TestAvecKafka {
         envoyer(valide, evenement(valide, UUID.randomUUID()));
 
         attendreFacture(valide);
-        Map<String, String> dlt = lireDlt(List.of(illisible, incomplet, patientInvalide));
-        assertThat(dlt.get(illisible)).isEqualTo("ceci n'est pas du JSON"); // recopié tel quel
-        assertThat(dlt.get(incomplet)).contains(incomplet);
+        Map<String, ConsumerRecord<String, String>> dlt = lireDlt(List.of(illisible, incomplet, patientInvalide));
+        assertThat(dlt.get(illisible).value()).isEqualTo("ceci n'est pas du JSON"); // recopié tel quel
+        assertThat(dlt.get(incomplet).value()).contains(incomplet);
         assertThat(repository.existsByConsultationId(incomplet)).isFalse();
         assertThat(repository.existsByConsultationId(patientInvalide)).isFalse();
+    }
+
+    @Test
+    void donneeRefuseeParLaBaseVaEnDltSansNouvelEssaiEtLeSuivantEstTraite() {
+        // la colonne consultation_id fait 64 caractères : la base refuse l'insertion
+        String tropLong = "x".repeat(70);
+        String valide = nouvelId();
+
+        envoyer(tropLong, evenement(tropLong, UUID.randomUUID()));
+        envoyer(valide, evenement(valide, UUID.randomUUID()));
+
+        // si l'erreur était réessayée sans limite, le message suivant ne serait jamais traité
+        attendreFacture(valide);
+        ConsumerRecord<String, String> enDlt = lireDlt(List.of(tropLong)).get(tropLong);
+        assertThat(enDlt.value()).contains(tropLong);
+        assertThat(entetes(enDlt)).contains("kafka_dlt-exception-cause-fqcn=org.springframework.dao.DataIntegrityViolationException");
+        assertThat(repository.existsByConsultationId(tropLong)).isFalse();
+    }
+
+    @Test
+    void statutAutreQueTermineeVaEnDltSansFacture() {
+        String enCours = nouvelId();
+        String valide = nouvelId();
+
+        envoyer(enCours, evenement(enCours, UUID.randomUUID()).replace("\"TERMINEE\"", "\"EN_COURS\""));
+        envoyer(valide, evenement(valide, UUID.randomUUID()));
+
+        attendreFacture(valide);
+        ConsumerRecord<String, String> enDlt = lireDlt(List.of(enCours)).get(enCours);
+        assertThat(enDlt.value()).contains("EN_COURS");
+        assertThat(entetes(enDlt)).contains("kafka_dlt-exception-cause-fqcn=com.hopital.facturation.kafka.EvenementInvalideException");
+        assertThat(repository.existsByConsultationId(enCours)).isFalse();
     }
 
     @Test
@@ -127,19 +160,27 @@ class ConsultationTermineeKafkaTest extends TestAvecKafka {
     }
 
     /** Lit le topic DLT jusqu'à y trouver toutes les clés attendues. */
-    private Map<String, String> lireDlt(List<String> cles) {
+    private Map<String, ConsumerRecord<String, String>> lireDlt(List<String> cles) {
         Map<String, Object> config = KafkaTestUtils.consumerProps("lecteur-dlt-" + nouvelId(), "false", kafka);
-        Map<String, String> recus = new HashMap<>();
+        Map<String, ConsumerRecord<String, String>> recus = new HashMap<>();
         try (Consumer<String, String> lecteur = new DefaultKafkaConsumerFactory<>(config,
                 new StringDeserializer(), new StringDeserializer()).createConsumer()) {
             lecteur.subscribe(List.of(KafkaConfig.TOPIC_DLT));
             await().atMost(Duration.ofSeconds(30)).until(() -> {
                 for (ConsumerRecord<String, String> m : KafkaTestUtils.getRecords(lecteur, Duration.ofSeconds(1))) {
-                    recus.put(m.key(), m.value());
+                    recus.put(m.key(), m);
                 }
                 return recus.keySet().containsAll(cles);
             });
         }
         return recus;
+    }
+
+    /** En-têtes ajoutés par Spring Kafka au message mis en DLT (dont la classe de l'exception). */
+    private static String entetes(ConsumerRecord<String, String> message) {
+        StringBuilder texte = new StringBuilder();
+        message.headers().forEach(h -> texte.append(h.key()).append('=')
+                .append(new String(h.value(), StandardCharsets.UTF_8)).append('\n'));
+        return texte.toString();
     }
 }

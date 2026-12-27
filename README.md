@@ -116,10 +116,18 @@ Libres : `/actuator/health`, `/actuator/prometheus`, Swagger.
 - **Idempotent** : un événement reçu deux fois donne une seule facture. Le service vérifie d'abord si la consultation
   est déjà facturée ; en cas de traitements simultanés, la contrainte unique sur `consultation_id` tranche, et la
   violation est rattrapée après l'annulation de la transaction de `saveAndFlush`.
-- **Message invalide** (JSON illisible, `patientId` qui n'est pas un UUID, champ obligatoire absent) : envoyé
-  directement dans `consultation-terminee-dlt`, sans nouvel essai ; le message suivant est traité.
+- **Message invalide** (JSON illisible, `patientId` qui n'est pas un UUID, champ obligatoire absent, `statut`
+  autre que `TERMINEE`) : envoyé directement dans `consultation-terminee-dlt`, sans nouvel essai et sans facture ;
+  le message suivant est traité.
+- **Donnée refusée par la base** (par exemple un `consultationId` de plus de 64 caractères) :
+  `DataIntegrityViolationException` qui n'est pas un doublon. Erreur définitive : DLT direct, le message suivant
+  est traité. L'en-tête `kafka_dlt-exception-cause-fqcn` du message en DLT donne la cause.
 - **Panne temporaire** (base arrêtée) : nouvel essai après 1 s, 2 s, 4 s... puis toutes les 30 s, sans limite.
-  L'événement n'est ni perdu ni mis en DLT : la facture apparaît quand la base revient.
+  L'événement n'est ni perdu ni mis en DLT : la facture apparaît quand la base revient. Une base arrêtée lève une
+  exception de connexion, pas une `DataIntegrityViolationException`, donc elle n'est jamais classée définitive.
+
+Tests : `ConsultationTermineeKafkaTest` (message invalide, statut autre que `TERMINEE`, identifiant trop long,
+doublon, champ inconnu) et `PanneBaseTest` (3 échecs de connexion simulés, puis facture créée, rien en DLT).
 - Les deux topics sont déclarés au démarrage (beans `NewTopic`).
 
 Vérifié avec ce compose : `docker compose stop facturation-db`, publier un événement, attendre, puis
