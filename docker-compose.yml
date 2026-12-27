@@ -54,6 +54,12 @@ services:
     ports: ["8080:8080"]
     depends_on: *apres-eureka
 
+  frontend:
+    build: ./frontend   # HEALTHCHECK dans son Dockerfile ; nginx transmet les appels d'API à la passerelle
+    ports: ["4200:80"]
+    depends_on:
+      - api-gateway
+
   ms-medecin-service:
     build: ./ms-medecin-service
     environment:

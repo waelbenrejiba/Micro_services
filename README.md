@@ -7,7 +7,9 @@ microservice, derrière une passerelle unique.
 
 ```mermaid
 flowchart LR
-    client([Postman / navigateur]) -->|:8080| gw[api-gateway<br/>Spring Cloud Gateway]
+    nav([navigateur]) -->|:4200| front[frontend<br/>Angular + nginx]
+    front -->|API| gw
+    client([Postman]) -->|:8080| gw[api-gateway<br/>Spring Cloud Gateway]
 
     subgraph infra [Infrastructure]
         eureka[discovery-service<br/>Eureka]
@@ -39,6 +41,7 @@ et facturation lisent leur configuration dans `config-service` (ils démarrent a
 
 | Service | Technologie | Port interne | Base | Responsable |
 |---|---|---|---|---|
+| `frontend` | Angular 19, servi par nginx | 4200 (80 dans le conteneur) | — | Wael (branche `frontend`) |
 | `api-gateway` | Spring Cloud Gateway | 8080 (métriques : 8081, non publié) | — | Aziz |
 | `discovery-service` | Eureka | 8761 | — | Aziz |
 | `config-service` | Spring Cloud Config (profil `native`) | 8888 | — | Amal |
@@ -70,6 +73,7 @@ Sans fichier `.env`, les valeurs de démonstration sont utilisées. Pour les cha
 
 | Outil | URL |
 |---|---|
+| Portail web (frontend) | http://localhost:4200 |
 | Passerelle (toutes les API) | http://localhost:8080 |
 | Eureka | http://localhost:8761 |
 | Serveur de configuration | http://localhost:8888/ms-facturation-service/default |
@@ -156,4 +160,6 @@ Intégration continue : `.github/workflows/ci.yml` lance ces tests à chaque pus
   clôture s'arrête au service consultation et ne suit pas l'événement Kafka jusqu'à la facturation.
 - La première requête après le démarrage d'un service Java prend environ 0,6 s ; les suivantes, quelques
   dizaines de millisecondes.
-- Le frontend n'est pas encore dans le `docker-compose.yml`.
+- Frontend : ms-patient-service n'accepte que ses propres jetons ; le médecin, le comptable et l'administrateur
+  voient donc l'identifiant du patient, pas son nom. Les jetons ne sont pas renouvelés (reconnexion à l'expiration).
+  Voir `frontend/README.md`.

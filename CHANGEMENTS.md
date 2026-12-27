@@ -13,6 +13,31 @@ Chaque ligne : fichier, raison, personne à prévenir. Aucune API existante n'es
 | Lot 6 : claim `role` = `PATIENT` si le compte est lié à une fiche, sinon `RECEPTIONNISTE` (compte réception et compte technique de rendez-vous) | Seuls ces deux types de comptes existent dans ms-patient-service |
 | Lot 6 : rendez-vous ou facture d'un autre patient en 404 (on ne révèle pas qu'il existe) ; `patientId` d'un autre dans le corps ou le filtre en 403 | Règle demandée ; même choix que la facturation |
 | Lot 6 : `POST /api/patients/{id}/compte/` réservé à la réception (le patient n'a aucune écriture) | Seule la réception peut rattacher un compte à une fiche existante |
+| Lot 7 : le front appelle les chemins de la passerelle tels quels ; nginx et `proxy.conf.json` les transmettent ; les pages ont des chemins qui ne leur ressemblent pas (`/rendez-vous`, `/facturation`, `/equipe`) | Aucune réécriture d'URL à expliquer ; un rechargement de page n'est jamais envoyé à la passerelle |
+| Lot 7 : connexion sans `@` envoyée directement à `/auth/token/` | Tous les comptes de ms-medecin-service sont des e-mails : un 401 inutile en moins |
+| Lot 7 : pas de renouvellement automatique du jeton ; sur 401, retour à la connexion avec « Session expirée » | Plus simple ; demandé : « 401 (reconnexion) » |
+| Lot 7 : créneaux proposés calculés dans le front à partir des disponibilités (mêmes règles que ms-rendezvous-service : 30 min, à l'heure pile ou à la demie) ; un créneau déjà pris est refusé par le serveur (409, message affiché) | Aucune route « créneaux libres » côté serveur, et un patient ne voit pas les rendez-vous des autres |
+| Lot 7 : la réception choisit le patient parmi les 100 premières fiches (`page_size=100`) | Limite de pagination du service patient ; notée dans les limites |
+| Lot 7 : `nginx:1.27-alpine` pour servir le front | Image officielle ; aucune version existante n'est montée |
+
+## Lot 7 : front-end
+
+Le dossier `frontend/` vient de la branche `frontend` (`git -C ms-medecin-service archive origin/frontend`, commit a9991b5), sans modifier aucun dépôt. Style visuel gardé (`styles.css` : quelques classes ajoutées à la fin).
+
+| Fichier | Modification | Raison | À prévenir |
+|---|---|---|---|
+| `frontend/src/app/demo.ts` | Supprimé | Simulait les réponses du serveur | Wael |
+| `frontend/src/app/api.ts` | Réécrit : appels à la passerelle (`motDePasse`, `creneau`, `/api/patients/count/` et `total_patients`, `/auth/register/patient`), rôle lu dans le claim `role`, connexion `/auth/login` puis `/auth/token/`, messages d'erreur 401/403/409/503, calcul des créneaux | Brancher le front au vrai back-end | Wael |
+| `frontend/src/app/connexion.ts` (nouveau), `frontend/src/app/pages.ts`, `frontend/src/main.ts` | Connexion sans choix manuel du rôle ; inscription médecin avec `code` et sans `prenom` ; pages par rôle (patient, réception, médecin, comptable, administrateur) ; chargement et liste vide | Pages demandées au lot 7 | Wael |
+| `frontend/proxy.conf.json` | Chemins de la passerelle vers `http://localhost:8080` (avant : `/api/...` vers les ports 8000 et 8080) | Tout passe par la passerelle | Wael |
+| `frontend/Dockerfile`, `frontend/nginx.conf`, `frontend/.dockerignore` (nouveaux) | Construction Node 22 puis nginx ; rechargement d'une page interne sans 404 ; appels d'API vers `api-gateway` ; healthcheck | Service `frontend` dans le compose | Wael |
+| `frontend/.gitignore` | `dist/` ajouté | Fichiers construits | Wael |
+| `frontend/README.md` | Remplacé (il décrivait le projet ms-candidats) | — | Wael |
+| `docker-compose.yml` | Service `frontend`, port 4200 | — | — |
+| `.github/workflows/ci.yml` | Job `frontend` (`npm ci`, `ng build`) avant la construction des images | — | — |
+| `docs/captures/` | Une capture par page, prises par le parcours navigateur | Preuve du lot 7 | — |
+
+Limites : le médecin, le comptable et l'administrateur voient l'identifiant du patient, pas son nom (ms-patient-service refuse leurs jetons) ; la connexion d'un patient laisse une ligne 401 dans la console du navigateur (réponse attendue de `/auth/login` avant `/auth/token/`).
 
 ## Lot 6 : comptes patient
 

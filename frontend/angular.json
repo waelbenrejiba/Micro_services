@@ -1,0 +1,16 @@
+{"version":1,"projects":{"chu":{"projectType":"application","root":"","sourceRoot":"src","architect":{
+"build":{"builder":"@angular-devkit/build-angular:application","options":{"outputPath":"dist","index":"src/index.html","browser":"src/main.ts","polyfills":["zone.js"],"tsConfig":"tsconfig.json","assets":[{"glob":"**/*","input":"public"}],"styles":["src/styles.css"]}},
+"serve": {
+  "builder": "@angular-devkit/build-angular:dev-server",
+  "options": {
+    "buildTarget": "chu:build",
+    "proxyConfig": "proxy.conf.json"
+  }
+}
+}
+}
+},
+"cli": {
+"analytics": "c14a7cf4-5aac-4491-be44-fc79752a7401"
+}
+}

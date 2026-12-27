@@ -1,0 +1,8 @@
+{
+  "/auth": { "target": "http://localhost:8080" },
+  "/medecins": { "target": "http://localhost:8080" },
+  "/rendezvous": { "target": "http://localhost:8080" },
+  "/consultations": { "target": "http://localhost:8080" },
+  "/factures": { "target": "http://localhost:8080" },
+  "/api/patients": { "target": "http://localhost:8080" }
+}
