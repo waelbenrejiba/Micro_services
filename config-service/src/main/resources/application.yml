@@ -1,0 +1,20 @@
+server:
+  port: ${SERVER_PORT:8888}
+
+spring:
+  application:
+    name: config-service
+  profiles:
+    # "native" : les fichiers sont lus dans le projet, pas dans un dépôt Git
+    active: native
+  cloud:
+    config:
+      server:
+        native:
+          search-locations: classpath:/configurations
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus

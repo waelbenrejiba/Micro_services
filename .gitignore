@@ -1,0 +1,9 @@
+# secrets : seul .env.example est versionné
+.env
+# dépendances et compilations
+node_modules/
+target/
+__pycache__/
+# éditeurs
+.idea/
+.vscode/

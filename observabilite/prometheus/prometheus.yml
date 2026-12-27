@@ -1,0 +1,44 @@
+# Prometheus lit les métriques de chaque service toutes les 10 s, sur le réseau Docker
+# (aucun de ces ports n'est publié). Le nom du "job" sert d'étiquette "service" dans Grafana.
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+
+scrape_configs:
+  # Spring Boot (Micrometer)
+  - job_name: api-gateway
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["api-gateway:8081"]   # port de management, distinct du port 8080
+  - job_name: discovery-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["discovery-service:8761"]
+  - job_name: config-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["config-service:8888"]
+  - job_name: ms-medecin-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["ms-medecin-service:8082"]
+  - job_name: ms-rendezvous-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["ms-rendezvous-service:8083"]
+  - job_name: ms-facturation-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["ms-facturation-service:8085"]
+
+  # Node (prom-client)
+  - job_name: ms-consultation-service
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["ms-consultation-service:8084"]
+
+  # Django (django-prometheus)
+  - job_name: ms-patient-service
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["ms-patient-service:8000"]

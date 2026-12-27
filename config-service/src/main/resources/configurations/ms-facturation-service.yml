@@ -1,0 +1,15 @@
+facturation:
+  # en dinars tunisiens ; la variable TARIF_CONSULTATION garde la priorité si elle est définie
+  tarif-consultation: ${TARIF_CONSULTATION:60.000}
+
+spring:
+  kafka:
+    listener:
+      # le traitement de chaque événement apparaît dans Zipkin (et reprend la trace si le message en porte une)
+      observation-enabled: true
+
+logging:
+  level:
+    com.hopital.facturation: INFO
+    # réessais du consommateur Kafka (panne de base) visibles dans les journaux
+    org.springframework.kafka.listener: INFO

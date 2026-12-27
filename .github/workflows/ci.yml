@@ -1,0 +1,90 @@
+# Intégration continue de tout le projet : tests de chaque service, puis construction des images.
+# À la racine du dépôt : GitHub n'exécute que les fichiers de .github/workflows/ à la racine
+# (celui de ms-rendezvous-service, dans un sous-dossier, n'est jamais lancé).
+name: ci
+on: [push, pull_request]
+
+jobs:
+  java:
+    name: tests ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false # un service en échec n'arrête pas les autres
+      matrix:
+        service:
+          - discovery-service
+          - config-service
+          - api-gateway
+          - ms-medecin-service
+          - ms-rendezvous-service
+          - ms-facturation-service
+    defaults:
+      run:
+        working-directory: ${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+          cache-dependency-path: ${{ matrix.service }}/pom.xml
+      - run: mvn -B verify
+
+  consultation:
+    name: tests ms-consultation-service
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ms-consultation-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ms-consultation-service/package-lock.json
+      - run: npm ci
+      - run: npm test # sans base ni Kafka
+
+  patient:
+    name: tests ms-patient-service
+    runs-on: ubuntu-latest
+    services:
+      postgres: # les tests Django ont besoin de PostgreSQL
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: patient_db
+          POSTGRES_USER: patient
+          POSTGRES_PASSWORD: patient
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U patient -d patient_db"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DB_HOST: localhost
+      DB_NAME: patient_db
+      DB_USER: patient
+      DB_PASSWORD: patient
+      SECRET_KEY: cle-de-test-ci-sans-valeur-reelle
+    defaults:
+      run:
+        working-directory: ms-patient-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: ms-patient-service/requirements.txt
+      - run: pip install -r requirements.txt
+      - run: python manage.py test
+
+  images:
+    name: construction des images
+    needs: [java, consultation, patient]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config --quiet
+      - run: docker compose build

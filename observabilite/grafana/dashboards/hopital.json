@@ -1,0 +1,122 @@
+{
+  "uid": "hopital",
+  "title": "Hôpital : santé des microservices",
+  "description": "Services, trafic, latence p95 (objectif < 500 ms), erreurs 5xx, disjoncteurs, retard Kafka",
+  "tags": ["hopital"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": { "from": "now-30m", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Services : UP / DOWN",
+      "description": "Métrique 'up' de Prometheus : 1 si le service répond à la lecture des métriques",
+      "gridPos": { "x": 0, "y": 0, "w": 24, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "up", "legendFormat": "{{job}}", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "type": "value", "options": {
+              "0": { "text": "DOWN", "color": "red" },
+              "1": { "text": "UP", "color": "green" } } }
+          ],
+          "color": { "mode": "fixed", "fixedColor": "red" },
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "red", "value": null }, { "color": "green", "value": 1 } ] }
+        }
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "value_and_name",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Requêtes par seconde",
+      "gridPos": { "x": 0, "y": 5, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "legendFormat": "{{job}}",
+          "expr": "sum by (job) (rate(http_server_requests_seconds_count{uri!~\"/actuator.*|/health|/metrics\"}[1m])) or sum by (job) (rate(django_http_requests_latency_seconds_by_view_method_count{view!=\"prometheus-django-metrics\"}[1m]))" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "reqps" } }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Latence p95 (objectif < 500 ms)",
+      "description": "95 % des requêtes répondent en moins de cette durée. Calculé à partir des histogrammes HTTP.",
+      "gridPos": { "x": 12, "y": 5, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "legendFormat": "{{job}}",
+          "expr": "histogram_quantile(0.95, sum by (job, le) (rate(http_server_requests_seconds_bucket{uri!~\"/actuator.*|/health|/metrics\"}[5m]))) or histogram_quantile(0.95, sum by (job, le) (rate(django_http_requests_latency_seconds_by_view_method_bucket{view!=\"prometheus-django-metrics\"}[5m])))" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": { "thresholdsStyle": { "mode": "line+area" } },
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "transparent", "value": null }, { "color": "red", "value": 0.5 } ] }
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Erreurs 5xx par seconde",
+      "description": "0 affiché pour chaque service qui a reçu des requêtes sans erreur serveur",
+      "gridPos": { "x": 0, "y": 13, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "legendFormat": "{{job}}",
+          "expr": "(sum by (job) (rate(http_server_requests_seconds_count{status=~\"5..\"}[5m])) or sum by (job) (rate(http_server_requests_seconds_count[5m])) * 0) or (sum by (job) (rate(django_http_responses_total_by_status_total{status=~\"5..\"}[5m])) or sum by (job) (rate(django_http_responses_total_by_status_total[5m])) * 0)" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "reqps", "min": 0 } }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Disjoncteurs (rendez-vous et consultation)",
+      "description": "Resilience4j : FERMÉ = appels normaux, OUVERT = service distant jugé en panne, appels refusés",
+      "gridPos": { "x": 12, "y": 13, "w": 6, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "legendFormat": "{{name}}", "instant": true,
+          "expr": "sum by (name) (resilience4j_circuitbreaker_state{state=\"half_open\"}) + 2 * sum by (name) (resilience4j_circuitbreaker_state{state=~\"open|forced_open\"})" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "type": "value", "options": {
+              "0": { "text": "FERMÉ", "color": "green" },
+              "1": { "text": "DEMI-OUVERT", "color": "orange" },
+              "2": { "text": "OUVERT", "color": "red" } } }
+          ],
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null }, { "color": "orange", "value": 1 }, { "color": "red", "value": 2 } ] }
+        }
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "value_and_name",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Retard du consommateur Kafka (facturation)",
+      "description": "Événements 'consultation-terminee' publiés mais pas encore traités par ms-facturation-service",
+      "gridPos": { "x": 18, "y": 13, "w": 6, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "legendFormat": "{{topic}}",
+          "expr": "sum by (topic) (kafka_consumer_fetch_manager_records_lag{job=\"ms-facturation-service\"})" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short", "min": 0, "decimals": 0 } }
+    }
+  ]
+}

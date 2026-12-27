@@ -1,0 +1,162 @@
+# Modifications faites dans le code des collègues
+
+Chaque ligne : fichier, raison, personne à prévenir. Aucune API existante n'est modifiée ni supprimée.
+
+## Lot 5 : écarts avec le sujet et le cahier des charges
+
+| Fichier | Modification | Raison | À prévenir |
+|---|---|---|---|
+| `ms-patient-service/gunicorn.conf.py` (nouveau) | Hook `when_ready` : le processus maître lance une fois `eureka_inscription.py` ; `on_exit` l'arrête | Inscription dans Eureka une seule fois malgré les 3 workers ; lu automatiquement par gunicorn, `Dockerfile` et commande inchangés | Wael |
+| `ms-patient-service/eureka_inscription.py` (nouveau) | Inscription Eureka (`py-eureka-client`) avec le nom d'hôte `ms-patient-service`, battement 30 s, désinscription sur SIGTERM ; rien si `EUREKA_URL` est absente | Nom d'hôte et non IP : sinon Django répond 400 (`ALLOWED_HOSTS`). Processus à part : pas de `fork()` d'un maître qui a des threads | Wael |
+| `ms-patient-service/requirements.txt`, `Pipfile` | `py-eureka-client>=0.13,<0.14` ; `django-prometheus` ajouté aussi au `Pipfile` (oublié au lot 4) | Mêmes paquets dans les deux fichiers | Wael |
+| `ms-patient-service/Pipfile.lock` | `pipenv upgrade django-prometheus py-eureka-client` (les autres versions ne changent pas) ; entrée `tzdata` remise telle quelle | pipenv sous Linux retire `tzdata`, nécessaire à Django sous Windows. Vérifié : `pipenv verify` et `pipenv install --deploy` | Wael |
+| `ms-patient-service/README.md` | Remplacé (il décrivait le projet ms-candidats) | API, droits, Eureka, métriques, variables, tests | Wael |
+| `api-gateway/src/main/resources/application.yml` | Routes `patient-auth` et `patient` : `http://ms-patient-service:8000` → `lb://ms-patient-service` | Passer par Eureka comme les autres services | Aziz, Wael |
+| `docker-compose.yml` | `EUREKA_URL` pour `ms-patient-service` | Active l'inscription | — |
+| `ms-medecin-service/.../controller/MedecinController.java` | `POST /medecins` (ADMIN : 201, autre rôle : 403, sans jeton : 401 ; `nom` et `specialite` obligatoires : 400) ; `ADMIN` peut modifier les disponibilités de tout médecin | Prévu au cahier des charges | Aziz |
+| `ms-medecin-service/pom.xml` | `spring-boot-starter-test` (scope test) | Premiers tests du service | Aziz |
+| `ms-medecin-service/src/test/.../MedecinControllerTest.java` (nouveau) | 7 tests : droits de `POST /medecins` et des disponibilités | — | Aziz |
+| `ms-medecin-service/README.md` | Section « API médecins » ajoutée à la fin | Documenter les droits | Aziz |
+| `ms-consultation-service/src/routes/consultationRoutes.js`, `controllers/consultationController.js` | `GET /consultations/patient/:patientId` (médecin), avant `/:id` ; `GET /consultations?patientId=` gardé, même code | Prévu au cahier des charges | Amal |
+| `ms-consultation-service/src/services/rendezvousService.js` | Nouvel essai (3 appels au plus) seulement si la connexion échoue, jamais après le timeout de 2 s ni sur une réponse ; disjoncteur `opossum` (50 % d'échecs sur 30 s, au moins 5 appels, ouvert 10 s) ; seules les pannes le font s'ouvrir, pas un 404 ou 403 | Résilience de l'appel vers rendez-vous | Amal, Salima |
+| `ms-consultation-service/src/metrics.js`, `src/app.js` | État du disjoncteur exposé sous `resilience4j_circuitbreaker_state{name="rendezvous"}` | Même nom que les services Spring : visible dans le panneau Grafana existant | Amal |
+| `ms-consultation-service/package.json`, `package-lock.json` | `opossum ^10.0.0` ; script `test` : `node --test` (avant : échec volontaire) | `npm test` fonctionne | Amal |
+| `ms-consultation-service/test/consultation.test.js` (nouveau) | 8 tests sans base ni Kafka (modèle Mongoose simulé, faux service rendez-vous local) | — | Amal |
+| `observabilite/grafana/dashboards/hopital.json`, `observabilite/README.md` | Titre du panneau : « Disjoncteurs (rendez-vous et consultation) » ; requête inchangée | Le panneau montre aussi le disjoncteur de consultation | — |
+| `.github/workflows/ci.yml` (nouveau, racine) | Tests des 6 services Java (`mvn -B verify`, JDK 17), consultation (`npm ci`, `npm test`), patient (PostgreSQL en service), puis `docker compose build` | Celui de `ms-rendezvous-service/.github/` n'est jamais exécuté par GitHub (sous-dossier). Il est laissé en place | Salima |
+| `README.md` (nouveau, racine), `postman/hopital.postman_collection.json` (nouveau) | Architecture, démarrage, URL, comptes, scénario ; collection Postman du parcours complet (19 requêtes) | Demandé au lot 5 | — |
+
+Limite connue, non traitée (décision) : pas de traces Zipkin pour Node (consultation) ni Django (patient).
+
+Corrections dans `ms-facturation-service` (ma partie, détails dans son README) : une
+`DataIntegrityViolationException` qui n'est pas un doublon part directement en DLT ; un événement dont le statut
+n'est pas `TERMINEE` part en DLT sans facture. Une panne de base reste réessayée sans limite.
+
+## Lot 2 : intégration de la facturation
+
+| Fichier | Modification | Raison | À prévenir |
+|---|---|---|---|
+| `api-gateway/src/main/resources/application.yml` | Route `facturation` : `/factures/**` vers `lb://ms-facturation-service` | Exposer la facturation via la passerelle | Aziz |
+| `api-gateway/src/main/java/tn/hopital/gateway/App.java` | Le décodeur JWT refuse les jetons `token_type=refresh` (401) | Le jeton de rafraîchissement de Django donnait accès à toute l'API | Aziz, Wael |
+| `ms-medecin-service/src/main/java/tn/hopital/medecin/ComptesInitiaux.java` (nouveau) | Crée au démarrage un compte `COMPTABLE` et un compte `ADMIN` s'ils n'existent pas | Aucun compte comptable n'était possible ; connexion inchangée par `POST /auth/login` | Aziz |
+| `ms-medecin-service/src/main/resources/application.yml` | Bloc `comptes:` lu dans `COMPTABLE_EMAIL`, `COMPTABLE_PASSWORD`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (vide : aucun compte) | Idem | Aziz |
+| `docker-compose.yml` (racine) | Ajout de `ms-facturation-service` et `facturation-db` | Intégration | Toute l'équipe |
+| `docker-compose.yml` (racine) | Kafka : volume `kafka-data` (`KAFKA_LOG_DIRS`), `CLUSTER_ID` fixe, healthcheck | Les événements disparaissaient avec le conteneur | Amal |
+| `docker-compose.yml` (racine) | MongoDB Atlas remplacé par le conteneur `consultation-db` (`mongo:8`, volume, healthcheck) ; `MONGO_URI` écrit en dur | Démarrage sans Internet ni mot de passe Atlas ; le `.env` ne peut plus remplacer l'URI | Amal |
+| `docker-compose.yml` (racine) | Healthchecks (discovery, médecin, patient, consultation) et `depends_on: condition: service_healthy` | Démarrage dans le bon ordre. Les images `eclipse-temurin:25-jre` n'ont ni curl ni wget : requête HTTP en bash (`/dev/tcp`) ; patient : test de connexion en Python | Toute l'équipe |
+| `docker-compose.yml` (racine) | Variables `COMPTABLE_*` et `ADMIN_*` pour ms-medecin-service, avec mots de passe de démo | Comptes de démonstration | Aziz |
+| `ms-consultation-service/.gitignore` (était vide) | `node_modules/`, `.env` | Ne pas versionner le mot de passe Atlas ni les dépendances | Amal |
+| `ms-consultation-service/.dockerignore` (était vide) | `node_modules`, `.env` | Le `.env` partait dans le contexte de build Docker | Amal |
+| `ms-consultation-service/.env.example` (nouveau) | Variables sans secret, MongoDB local | Lancer le service hors Docker | Amal |
+| `.gitignore` racine (était vide), `.env.example` racine (nouveau) | `.env`, `node_modules/`, `target/`... ; variables sans secret | Secrets hors du dépôt | Toute l'équipe |
+
+Fichiers nouveaux qui ne touchent pas au code des collègues : `ms-facturation-service/`, `scripts/demo-e2e.sh`.
+
+## Lot 4 : observabilité (partie de Wael)
+
+Nouveaux fichiers : `observabilite/` (configuration Prometheus, provisioning et tableau de bord Grafana, README).
+
+| Fichier | Modification | Raison | À prévenir |
+|---|---|---|---|
+| `api-gateway/pom.xml` | actuator, `micrometer-registry-prometheus`, `micrometer-tracing-bridge-brave`, `zipkin-reporter-brave` (versions de Boot 3.3.5) | Métriques et traces | Aziz |
+| `api-gateway/src/main/resources/application.yml` | `management.server.port: 8081` (non publié), exposition `health,prometheus`, `management.tracing.enabled: false` en local | Métriques hors du port 8080 ; traces activées par le config-service | Aziz |
+| `api-gateway/src/main/java/tn/hopital/gateway/App.java` | `/actuator/health` et `/actuator/prometheus` en accès libre (ils n'existent que sur le port 8081 ; sur 8080 : 404, vérifié) | Lecture par Prometheus | Aziz |
+| `ms-medecin-service/pom.xml` | `micrometer-registry-prometheus`, tracing Brave + Zipkin | Métriques et traces | Aziz |
+| `ms-medecin-service/.../SecurityConfig.java` | `/actuator/prometheus` en accès libre | Lecture par Prometheus (port 8082 non publié) | Aziz |
+| `ms-medecin-service/src/main/resources/application.yml` | Exposition `health,prometheus`, `management.tracing.enabled: false` en local | Idem | Aziz |
+| `discovery-service/pom.xml`, `discovery-service/src/main/resources/application.yml` | actuator + `micrometer-registry-prometheus`, exposition `health,prometheus` | Discovery visible dans Prometheus | Aziz |
+| `ms-rendezvous-service/pom.xml` | `micrometer-tracing-bridge-brave`, `zipkin-reporter-brave`, `feign-micrometer` | Traces, propagées aux appels OpenFeign | Salima |
+| `ms-rendezvous-service/src/main/resources/application.yml` | `management.tracing.enabled: false` en local (activé par le config-service) | Pas d'envoi vers un Zipkin absent en démo autonome | Salima |
+| `ms-consultation-service/package.json`, `package-lock.json` | `prom-client` ^15.1.3 | Métriques Node | Amal |
+| `ms-consultation-service/src/metrics.js` (nouveau), `src/app.js` | Histogramme `http_server_requests_seconds` (même nom que Micrometer) et `GET /metrics` | Idem | Amal |
+| `ms-patient-service/requirements.txt` | `django-prometheus>=2.3,<3.0` | Métriques Django. **`Pipfile` / `Pipfile.lock` non mis à jour** (le Dockerfile utilise `requirements.txt`) | Wael |
+| `ms-patient-service/config/settings.py`, `config/urls.py` | App et middlewares `django_prometheus`, route `/metrics` | Idem | Wael |
+| `docker-compose.yml` (racine) | `prometheus`, `grafana` (mot de passe `GRAFANA_ADMIN_PASSWORD`), `zipkin` ; `PROMETHEUS_MULTIPROC_DIR` et son nettoyage avant gunicorn pour ms-patient-service | Observabilité ; métriques justes avec 3 workers | Wael |
+| `docker-compose.yml` (racine) | `JAVA_TOOL_OPTIONS: -XX:+UseSerialGC -Xms64m -Xmx256m` (6 services Java), `KAFKA_HEAP_OPTS`, Grafana sans extensions préinstallées | Mémoire totale : 4,3 → 3,4 Gio (mesuré) | Toute l'équipe |
+| `config-service/.../configurations/application.yml` | Histogrammes HTTP, tracing activé, échantillonnage 100 %, adresse Zipkin | Réglages communs centralisés | Amal |
+| `config-service/.../configurations/ms-facturation-service.yml` | `spring.kafka.listener.observation-enabled: true` | Span par événement Kafka | — |
+| `.env.example` | `GRAFANA_ADMIN_PASSWORD` (valeur de démo) | Mot de passe Grafana par variable | — |
+
+## Avant le lot 4
+
+- `ms-facturation-service/pom.xml` : `<postgresql.version>42.7.15</postgresql.version>` (Boot 3.5.16 fournissait
+  42.7.11, vérifié avec `mvn dependency:tree`). D'abord épinglé en 42.7.12, puis passé en 42.7.15 après la
+  validation du lot 4.
+- `.github/modernize/` supprimé (uniquement journaux, hooks et télémétrie de l'extension VS Code « app modernization » ;
+  aucune référence ailleurs).
+- Tests Maven lancés dans `maven:3.9-eclipse-temurin-17` avec le volume `hopital-maven-cache` (commande dans
+  `ms-facturation-service/README.md`), à cause de l'erreur PKIX du JDK local. La vérification TLS n'est pas désactivée.
+
+### À proposer à Salima (non appliqué)
+
+Ligne à ajouter dans `<properties>` de `ms-rendezvous-service/pom.xml` :
+
+```xml
+<!-- Boot 3.5.16 fournit 42.7.11, touchée par plusieurs failles corrigées au plus tard en 42.7.15 -->
+<postgresql.version>42.7.15</postgresql.version>
+```
+
+Failles corrigées en passant de 42.7.11 à 42.7.15 :
+
+- 42.7.12 : **CVE-2026-54291** (rétrogradation du *channel binding* SCRAM).
+- 42.7.14 : **CVE-2026-107314** (`requireAuth` non appliqué) et **CVE-2026-107315** (octets de remplissage).
+- 42.7.15 : **CVE-2026-134841 à CVE-2026-134848**, entre autres l'analyse des échappements JDBC, le mode
+  `preferQueryMode=simple`, la fermeture de connexion après une exception, la résolution des types et la
+  validation de la propriété `ssl`.
+
+Changement de comportement à connaître : une valeur de `ssl` autre que `true`, `false` ou vide est maintenant
+refusée. Nos URL JDBC n'utilisent pas `ssl`, donc rien à changer.
+
+Sources : notes de version officielles https://jdbc.postgresql.org/changelogs/2026-11-23-42.7.15-release/
+et page de sécurité https://jdbc.postgresql.org/security/
+
+## Lot 3 : configuration centralisée
+
+Nouveau service `config-service/` (partie d'Amal) : Spring Cloud Config Server, port 8888, profil `native`.
+
+| Fichier | Modification | Raison | À prévenir |
+|---|---|---|---|
+| `api-gateway/pom.xml`, `ms-medecin-service/pom.xml` | Dépendance `spring-cloud-starter-config` (version donnée par leur Spring Cloud 2023.0.3, aucune montée de version) | Lire la configuration centralisée | Aziz |
+| `api-gateway/src/main/resources/application.yml`, `ms-medecin-service/src/main/resources/application.yml` | `spring.config.import: optional:configserver:...` et `spring.cloud.config.enabled: ${CONFIG_ENABLED:false}` (même mécanisme que ms-rendezvous-service) | Idem ; sans `CONFIG_ENABLED=true`, rien ne change | Aziz |
+| `docker-compose.yml` (racine) | Service `config-service` ; `CONFIG_ENABLED=true` et `CONFIG_SERVER_URL` pour gateway, médecin, rendez-vous, facturation ; `depends_on` sur son healthcheck | Branchement | Toute l'équipe |
+| `docker-compose.yml` (racine) | `TARIF_CONSULTATION` retiré de ms-facturation-service | Le tarif vient du serveur de configuration | — |
+| `.env.example` | Ligne `TARIF_CONSULTATION` remplacée par un renvoi vers le config-service | Idem | — |
+
+ms-rendezvous-service n'est pas modifié : il était déjà prêt (`CONFIG_ENABLED`, `CONFIG_SERVER_URL`).
+Django et Node restent sur des variables d'environnement (écrit dans `config-service/README.md`).
+
+## Annulation de la montée de version Java 25 (décision du 27/12/2026)
+
+Le 27/12/2026 à 14:48, un outil de modernisation (`.github/modernize/java-upgrade/`) avait modifié sans commit
+les services Java. Ses changements ont été annulés ligne par ligne (aucun fichier restauré en entier, aucun
+`git checkout`), en gardant les modifications du lot 2. Vérifié par comparaison avec les versions commitées.
+
+| Fichier | Valeur de l'outil | Remis à |
+|---|---|---|
+| `api-gateway/pom.xml`, `discovery-service/pom.xml`, `ms-medecin-service/pom.xml` | Boot 3.5.16, Cloud 2025.0.3, Java 25 | Boot 3.3.5, Cloud 2023.0.3, Java 17 |
+| `api-gateway/Dockerfile`, `discovery-service/Dockerfile`, `ms-medecin-service/Dockerfile` | `maven:3.9-eclipse-temurin-25`, `eclipse-temurin:25-jre` | `...-17`, `eclipse-temurin:17-jre` |
+| `ms-rendezvous-service/pom.xml` | Java 25, pilote `postgresql` épinglé en 42.7.12 | Java 17, version gérée par Boot 3.5.16 |
+| `ms-rendezvous-service/Dockerfile` | images Java 25 | `maven:3.9-eclipse-temurin-21`, `eclipse-temurin:21-jre-alpine` |
+| `ms-rendezvous-service/.github/workflows/ci.yml` | `java-version: 25` | `21` |
+| `ms-rendezvous-service/README.md` | « JDK 25 » | « JDK 17+ » |
+
+`ms-rendezvous-service` est revenu exactement à son commit (`git diff` vide). À prévenir : Aziz (gateway, discovery,
+médecin), Salima (rendez-vous).
+
+**Point d'attention pour Salima :** l'outil avait épinglé `postgresql` 42.7.12 pour corriger une faille signalée
+(rétrogradation du *channel binding*). Cet épinglage est annulé comme demandé ; voir la ligne proposée plus haut
+(« À proposer à Salima »).
+
+Non annulé car hors de l'outil : la suppression des BOM UTF-8 en tête de plusieurs fichiers (déjà présente dans les
+dossiers copiés, y compris des fichiers Java que l'outil n'a pas touchés) et les routes `patient-auth`, `patient`,
+`rendezvous`, `consultation` de la gateway, présentes avant ma session.
+
+Le dossier `.github/modernize/` (journaux de l'outil) a été supprimé avant le lot 4.
+
+## Vérifications ajoutées
+
+- `ms-facturation-service/src/test/java/com/hopital/facturation/TraitementSimultaneTest.java` : le même événement
+  traité deux fois en même temps (consommateur Kafka + second consommateur) ; une seule facture, aucune erreur,
+  rien en DLT. La violation d'unicité est réellement levée par la base puis rattrapée.
+- Persistance de Kafka dans le compose racine : conteneur supprimé puis recréé avec le même volume, l'événement
+  publié avant est traité.

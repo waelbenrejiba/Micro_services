@@ -1,0 +1,13 @@
+spring:
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            # appels vers ms-patient-service et ms-medecin-service
+            connect-timeout: 2000
+            read-timeout: 2000
+
+logging:
+  level:
+    com.hopital.rendezvous: INFO

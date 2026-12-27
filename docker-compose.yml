@@ -1,0 +1,298 @@
+name: hopital
+
+x-jwt: &jwt ${JWT_SECRET:-cle-de-developpement-a-changer-32-caracteres}
+x-eureka: &eureka http://discovery-service:8761/eureka
+
+x-postgres: &postgres
+  image: postgres:17-alpine
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+    interval: 5s
+    retries: 10
+
+x-config: &config http://config-service:8888
+
+# mémoire : tas Java plafonné, pour que toute la pile tienne sur un PC portable
+x-jvm: &jvm "-XX:+UseSerialGC -Xms64m -Xmx256m"
+
+# l'annuaire doit répondre avant que les services s'y inscrivent,
+# et le serveur de configuration avant qu'ils lisent leurs réglages
+x-apres-eureka: &apres-eureka
+  discovery-service:
+    condition: service_healthy
+  config-service:
+    condition: service_healthy
+
+services:
+  config-service:
+    build: ./config-service   # HEALTHCHECK dans son Dockerfile
+    environment:
+      JAVA_TOOL_OPTIONS: *jvm
+    ports: ["8888:8888"]
+
+  discovery-service:
+    build: ./discovery-service
+    environment:
+      JAVA_TOOL_OPTIONS: *jvm
+    ports: ["8761:8761"]
+    # image sans curl ni wget : requête HTTP écrite à la main avec bash
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8761 && printf 'GET /eureka/apps HTTP/1.0\\r\\n\\r\\n' >&3 && head -1 <&3 | grep -q ' 200'"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 10
+
+  api-gateway:
+    build: ./api-gateway
+    environment:
+      JAVA_TOOL_OPTIONS: *jvm
+      JWT_SECRET: *jwt
+      EUREKA_URL: *eureka
+      CONFIG_ENABLED: "true"
+      CONFIG_SERVER_URL: *config
+    ports: ["8080:8080"]
+    depends_on: *apres-eureka
+
+  ms-medecin-service:
+    build: ./ms-medecin-service
+    environment:
+      JAVA_TOOL_OPTIONS: *jvm
+      JWT_SECRET: *jwt
+      EUREKA_URL: *eureka
+      CONFIG_ENABLED: "true"
+      CONFIG_SERVER_URL: *config
+      # comptes de démonstration créés au démarrage (à changer dans .env)
+      COMPTABLE_EMAIL: ${COMPTABLE_EMAIL:-comptable@hopital.tn}
+      COMPTABLE_PASSWORD: ${COMPTABLE_PASSWORD:-comptable-demo-2026}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@hopital.tn}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin-demo-2026}
+    volumes: [medecin-data:/app/data]
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8082 && printf 'GET /actuator/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 10s
+      timeout: 5s
+      start_period: 40s
+      retries: 10
+    depends_on: *apres-eureka
+
+  ms-patient-service:
+    build: ./ms-patient-service
+    environment:
+      SECRET_KEY: *jwt   # même clé que la passerelle
+      ALLOWED_HOSTS: ms-patient-service,localhost
+      DB_HOST: patient-db
+      DB_NAME: patient_db
+      DB_USER: patient
+      DB_PASSWORD: patient
+      DJANGO_SUPERUSER_USERNAME: reception
+      DJANGO_SUPERUSER_EMAIL: reception@example.com
+      DJANGO_SUPERUSER_PASSWORD: reception-demo-2026
+      # 3 workers gunicorn : chacun écrit ses métriques dans ce dossier, /metrics les additionne
+      PROMETHEUS_MULTIPROC_DIR: /tmp/metriques-django
+      # inscription dans Eureka par gunicorn.conf.py (une seule fois, nom d'hôte ms-patient-service)
+      EUREKA_URL: http://discovery-service:8761/eureka/
+    command:
+      - sh
+      - -c
+      - |
+        python manage.py migrate --noinput
+        python manage.py createsuperuser --noinput || true
+        rm -rf "$$PROMETHEUS_MULTIPROC_DIR" && mkdir -p "$$PROMETHEUS_MULTIPROC_DIR"
+        exec gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3
+    # image sans curl : gunicorn accepte-t-il les connexions ?
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2)"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 10
+    depends_on:
+      patient-db:
+        condition: service_healthy
+
+  ms-rendezvous-service:
+    build: ./ms-rendezvous-service   # HEALTHCHECK déjà dans son Dockerfile
+    environment:
+      JAVA_TOOL_OPTIONS: *jvm
+      TZ: Africa/Tunis
+      DB_URL: jdbc:postgresql://rendezvous-db:5432/rendezvous_db
+      DB_USER: rendezvous
+      DB_PASSWORD: rendezvous
+      EUREKA_URL: *eureka
+      PATIENT_URL: http://ms-patient-service:8000
+      PATIENT_USER: reception
+      PATIENT_PASSWORD: reception-demo-2026
+      CONFIG_ENABLED: "true"
+      CONFIG_SERVER_URL: *config
+    depends_on:
+      rendezvous-db:
+        condition: service_healthy
+      discovery-service:
+        condition: service_healthy
+      config-service:
+        condition: service_healthy
+
+  ms-consultation-service:
+    build: ./ms-consultation-service
+    environment:
+      PORT: 8084
+      # base locale, écrite ici en dur : le fichier .env ne peut pas la remplacer
+      MONGO_URI: mongodb://consultation-db:27017/consultation_db
+      JWT_SECRET: *jwt
+      EUREKA_URL: *eureka
+      RDV_URL: http://ms-rendezvous-service:8083
+      KAFKA_BROKERS: kafka:9092
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8084/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 10
+    depends_on:
+      discovery-service:
+        condition: service_healthy
+      consultation-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      ms-rendezvous-service:
+        condition: service_started
+
+  ms-facturation-service:
+    build: ./ms-facturation-service   # HEALTHCHECK dans son Dockerfile
+    environment:
+      JAVA_TOOL_OPTIONS: *jvm
+      TZ: Africa/Tunis
+      DB_URL: jdbc:postgresql://facturation-db:5432/facturation_db
+      DB_USER: facturation
+      DB_PASSWORD: facturation
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      EUREKA_URL: *eureka
+      JWT_SECRET: *jwt
+      CONFIG_ENABLED: "true"
+      CONFIG_SERVER_URL: *config
+      # pas de TARIF_CONSULTATION ici : le tarif vient du serveur de configuration
+      # (la variable, si on la définit, garde la priorité : voir configurations/ms-facturation-service.yml)
+    depends_on:
+      discovery-service:
+        condition: service_healthy
+      config-service:
+        condition: service_healthy
+      facturation-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  kafka:
+    image: apache/kafka:3.9.1
+    environment:
+      CLUSTER_ID: 5luw-YVUT4KcY2Zvo-bLTQ          # fixe : le volume reste valide d'un démarrage à l'autre
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller     # un seul serveur fait tout, sans ZooKeeper
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_LOG_DIRS: /var/lib/kafka/data        # sur le volume : les événements survivent au conteneur
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx384m           # 1 Go par défaut
+    volumes: [kafka-data:/var/lib/kafka/data]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null"]
+      interval: 10s
+      timeout: 15s
+      start_period: 20s
+      retries: 10
+
+  # ----- observabilité -----
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=2d   # démo : peu de disque et de mémoire
+    volumes:
+      - ./observabilite/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports: ["9090:9090"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/-/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  grafana:
+    image: grafana/grafana:12.1.1
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-grafana-demo-2026}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"   # pas d'extensions inutiles : moins de mémoire
+    volumes:
+      - ./observabilite/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observabilite/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports: ["3000:3000"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    depends_on:
+      prometheus:
+        condition: service_healthy
+
+  zipkin:
+    image: openzipkin/zipkin-slim:3   # traces gardées en mémoire, sans base de données
+    environment:
+      JAVA_OPTS: -Xms64m -Xmx192m
+    ports: ["9411:9411"]
+
+  consultation-db:
+    image: mongo:8
+    volumes: [consultation-db-data:/data/db]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 10
+
+  patient-db:
+    <<: *postgres
+    environment:
+      POSTGRES_DB: patient_db
+      POSTGRES_USER: patient
+      POSTGRES_PASSWORD: patient
+    volumes: [patient-db-data:/var/lib/postgresql/data]
+
+  rendezvous-db:
+    <<: *postgres
+    environment:
+      POSTGRES_DB: rendezvous_db
+      POSTGRES_USER: rendezvous
+      POSTGRES_PASSWORD: rendezvous
+    volumes: [rendezvous-db-data:/var/lib/postgresql/data]
+
+  facturation-db:
+    <<: *postgres
+    environment:
+      POSTGRES_DB: facturation_db
+      POSTGRES_USER: facturation
+      POSTGRES_PASSWORD: facturation
+    volumes: [facturation-db-data:/var/lib/postgresql/data]
+
+volumes:
+  medecin-data:
+  patient-db-data:
+  rendezvous-db-data:
+  facturation-db-data:
+  consultation-db-data:
+  kafka-data:
+  prometheus-data:
+  grafana-data:

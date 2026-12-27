@@ -1,0 +1,10 @@
+# Charge au démarrage les tableaux de bord du dossier /var/lib/grafana/dashboards
+apiVersion: 1
+providers:
+  - name: hopital
+    folder: Hôpital
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards

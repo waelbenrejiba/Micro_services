@@ -1,0 +1,3 @@
+logging:
+  level:
+    tn.hopital.medecin: INFO

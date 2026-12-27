@@ -1,0 +1,665 @@
+{
+  "info": {
+    "name": "Hôpital : parcours complet",
+    "description": "Parcours de démonstration via la passerelle (http://localhost:8080) : médecin, réception, consultation, facture, paiement, contrôles d'accès. Lancer les dossiers dans l'ordre (Run collection). Comptes de démo : voir README.md à la racine.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Médecin",
+      "item": [
+        {
+          "name": "Inscription médecin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/register/medecin",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Dr Postman {{suffixe}}\",\n  \"specialite\": \"Generaliste\",\n  \"email\": \"medecin.{{suffixe}}@hopital.tn\",\n  \"motDePasse\": \"medecin-demo-2026\",\n  \"code\": \"MED-2026\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"suffixe\", Date.now());",
+                  "const demain = new Date(Date.now() + 86400000).toISOString().slice(0, 10);",
+                  "pm.collectionVariables.set(\"demain\", demain);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Connexion médecin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"medecin.{{suffixe}}@hopital.tn\",\n  \"motDePasse\": \"medecin-demo-2026\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"jetonMedecin\", pm.response.json().token);",
+                  "pm.collectionVariables.set(\"medecinId\", pm.response.json().medecinId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Disponibilités du médecin (demain matin)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jetonMedecin}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/medecins/{{medecinId}}/disponibilites",
+            "body": {
+              "mode": "raw",
+              "raw": "[\n  { \"jour\": \"{{demain}}\", \"creneau\": \"08:00-12:00\" }\n]"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Réception",
+      "item": [
+        {
+          "name": "Connexion réception",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/token/",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"reception\",\n  \"password\": \"reception-demo-2026\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"jetonReception\", pm.response.json().access);",
+                  "pm.collectionVariables.set(\"jetonRefresh\", pm.response.json().refresh);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Créer un patient",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jetonReception}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/patients/",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Demo\",\n  \"prenom\": \"Patient {{suffixe}}\",\n  \"date_naissance\": \"1990-05-17\",\n  \"telephone\": \"+216 20 000 000\",\n  \"assurance\": \"CNAM\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"patientId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Prendre un rendez-vous (demain 09:00)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jetonReception}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/rendezvous",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patientId\": \"{{patientId}}\",\n  \"medecinId\": {{medecinId}},\n  \"dateHeure\": \"{{demain}}T09:00:00\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"rendezVousId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Consultation",
+      "item": [
+        {
+          "name": "Créer la consultation",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jetonMedecin}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/consultations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rendezVousId\": {{rendezVousId}},\n  \"symptomes\": \"Fièvre\",\n  \"diagnostic\": \"Grippe\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"consultationId\", pm.response.json()._id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Historique du patient",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jetonMedecin}}"
+              }
+            ],
+            "url": "{{baseUrl}}/consultations/patient/{{patientId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"contient la consultation\", () => pm.expect(pm.response.json().map(c => c._id)).to.include(pm.collectionVariables.get(\"consultationId\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Terminer la consultation (événement Kafka)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jetonMedecin}}"
+              }
+            ],
+            "url": "{{baseUrl}}/consultations/{{consultationId}}/terminer"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"statut TERMINEE\", () => pm.expect(pm.response.json().statut).to.eql(\"TERMINEE\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Facturation",
+      "item": [
+        {
+          "name": "Connexion comptable",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"comptable@hopital.tn\",\n  \"motDePasse\": \"comptable-demo-2026\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"jetonComptable\", pm.response.json().token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Factures du patient (relancer si vide : Kafka est asynchrone)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jetonComptable}}"
+              }
+            ],
+            "url": "{{baseUrl}}/factures/patient/{{patientId}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// laisse quelques secondes à Kafka et à la facturation",
+                  "setTimeout(() => {}, 3000);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"une facture\", () => pm.expect(pm.response.json().length).to.be.at.least(1));",
+                  "const f = pm.response.json()[0];",
+                  "if (f) pm.collectionVariables.set(\"factureId\", f.id);",
+                  "pm.test(\"facture de la consultation\", () => pm.expect(f.consultationId).to.eql(pm.collectionVariables.get(\"consultationId\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Payer la facture",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jetonComptable}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/factures/{{factureId}}/paiement",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"modePaiement\": \"CARTE\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"statut PAYEE\", () => pm.expect(pm.response.json().statut).to.eql(\"PAYEE\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Payer une seconde fois : refusé",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jetonComptable}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/factures/{{factureId}}/paiement",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"modePaiement\": \"CARTE\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Administration",
+      "item": [
+        {
+          "name": "Connexion administrateur",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@hopital.tn\",\n  \"motDePasse\": \"admin-demo-2026\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"jetonAdmin\", pm.response.json().token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ajouter un médecin (ADMIN)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jetonAdmin}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/medecins",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Dr Ajout {{suffixe}}\",\n  \"specialite\": \"Cardiologie\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ajouter un médecin en tant que médecin : refusé",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jetonMedecin}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/medecins",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Dr Refus\",\n  \"specialite\": \"Cardiologie\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Contrôles d'accès",
+      "item": [
+        {
+          "name": "Factures sans jeton : 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/factures"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Factures avec un jeton de rafraîchissement : 401",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jetonRefresh}}"
+              }
+            ],
+            "url": "{{baseUrl}}/factures"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Factures avec un jeton médecin : 403",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jetonMedecin}}"
+              }
+            ],
+            "url": "{{baseUrl}}/factures"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "suffixe",
+      "value": ""
+    },
+    {
+      "key": "demain",
+      "value": ""
+    },
+    {
+      "key": "jetonMedecin",
+      "value": ""
+    },
+    {
+      "key": "medecinId",
+      "value": ""
+    },
+    {
+      "key": "jetonReception",
+      "value": ""
+    },
+    {
+      "key": "jetonRefresh",
+      "value": ""
+    },
+    {
+      "key": "patientId",
+      "value": ""
+    },
+    {
+      "key": "rendezVousId",
+      "value": ""
+    },
+    {
+      "key": "consultationId",
+      "value": ""
+    },
+    {
+      "key": "jetonComptable",
+      "value": ""
+    },
+    {
+      "key": "factureId",
+      "value": ""
+    },
+    {
+      "key": "jetonAdmin",
+      "value": ""
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+server:
+  port: 8082
+  error:
+    include-message: always
+spring:
+  application:
+    name: ms-medecin-service
+  config:
+    # "optional" : le service démarre même si le serveur de configuration est absent
+    import: "optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888}"
+  cloud:
+    config:
+      enabled: ${CONFIG_ENABLED:false}
+  datasource:
+    url: jdbc:h2:file:./data/medecin_db
+  jpa:
+    hibernate:
+      ddl-auto: update
+medecin:
+  code: ${MEDECIN_CODE:MED-2026}
+# comptes créés au démarrage s'ils n'existent pas (vide : aucun compte)
+comptes:
+  comptable:
+    email: ${COMPTABLE_EMAIL:}
+    mot-de-passe: ${COMPTABLE_PASSWORD:}
+  admin:
+    email: ${ADMIN_EMAIL:}
+    mot-de-passe: ${ADMIN_PASSWORD:}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  tracing:
+    # activé par le serveur de configuration (avec l'adresse de Zipkin)
+    enabled: false
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+jwt:
+  secret: ${JWT_SECRET:cle-de-developpement-a-changer-32-caracteres}

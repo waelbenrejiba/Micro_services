@@ -1,23 +1,57 @@
 server:
-  port: 8090
-
+  port: 8080
 spring:
   application:
     name: api-gateway
+  config:
+    # "optional" : la passerelle démarre même si le serveur de configuration est absent
+    import: "optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888}"
   cloud:
+    config:
+      enabled: ${CONFIG_ENABLED:false}
     gateway:
-      discovery:
-        locator:
-          enabled: true
-          lower-case-service-id: true
-      globalcors:
-        cors-configurations:
-          '[/**]':
-            allowedOrigins: "*"
-            allowedMethods: "*"
-            allowedHeaders: "*"
-
+      routes:
+        # doit rester avant "medecin", qui capte /auth/**
+        - id: patient-auth
+          uri: lb://ms-patient-service
+          predicates:
+            - Path=/auth/token/**
+          filters:
+            - PrefixPath=/api
+        - id: patient
+          uri: lb://ms-patient-service
+          predicates:
+            - Path=/api/patients/**
+        - id: medecin
+          uri: lb://ms-medecin-service
+          predicates:
+            - Path=/auth/**,/medecins/**
+        - id: rendezvous
+          uri: lb://ms-rendezvous-service
+          predicates:
+            - Path=/rendezvous/**
+        - id: consultation
+          uri: lb://ms-consultation-service
+          predicates:
+            - Path=/consultations/**
+        - id: facturation
+          uri: lb://ms-facturation-service
+          predicates:
+            - Path=/factures/**
+management:
+  server:
+    # métriques sur un port à part, jamais publié : rien n'est exposé sur le port 8080
+    port: ${MANAGEMENT_PORT:8081}
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  tracing:
+    # activé par le serveur de configuration (avec l'adresse de Zipkin)
+    enabled: false
 eureka:
   client:
     service-url:
-      defaultZone: http://localhost:8761/eureka
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+jwt:
+  secret: ${JWT_SECRET:cle-de-developpement-a-changer-32-caracteres}
