@@ -1,0 +1,66 @@
+server:
+  port: ${SERVER_PORT:8085}
+
+spring:
+  application:
+    name: ms-facturation-service
+  config:
+    # "optional" : le service démarre même si le serveur de configuration est absent
+    import: "optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888}"
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/facturation_db}
+    username: ${DB_USER:facturation}
+    password: ${DB_PASSWORD:facturation}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  cloud:
+    config:
+      enabled: ${CONFIG_ENABLED:false}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: ms-facturation-service
+      # un nouveau groupe lit aussi les événements publiés avant son premier démarrage
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      # un message illisible ne fait pas planter le consommateur : il part en DLT
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
+        # kafkajs n'envoie pas d'en-tête de type Java : le type cible est fixé ici
+        spring.json.use.type.headers: false
+        spring.json.value.default.type: com.hopital.facturation.kafka.ConsultationTermineeEvenement
+    listener:
+      # offset validé message par message, une fois la facture enregistrée
+      ack-mode: record
+
+security:
+  jwt:
+    secret: ${JWT_SECRET:cle-de-developpement-a-changer-32-caracteres}
+
+facturation:
+  # en dinars tunisiens, figé dans la facture au moment de sa création
+  tarif-consultation: ${TARIF_CONSULTATION:60.000}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  tracing:
+    # activé par le serveur de configuration (avec l'adresse de Zipkin)
+    enabled: false
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
