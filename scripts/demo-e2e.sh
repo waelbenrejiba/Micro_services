@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Parcours complet de la démo, uniquement à travers la passerelle (http://localhost:8080).
-# Relançable : chaque passage crée un nouveau médecin et un nouveau patient.
+# Relançable : chaque passage crée un nouveau médecin, une nouvelle fiche patient (réception)
+# et un nouveau compte patient.
 #
 #   docker compose up --build -d     # depuis la racine du projet
 #   scripts/demo-e2e.sh
@@ -87,14 +88,44 @@ appel POST /rendezvous "$RECEPTION" "{\"patientId\":\"$PATIENT_ID\",\"medecinId\
 attendu 201 "rendez-vous du $DEMAIN à 09:00"
 RDV_ID=$(lire 'd["id"]')
 
-echo "3. Médecin : consultation puis clôture (événement Kafka)"
+echo "3. Patient : inscription, connexion, rendez-vous pris par le patient lui-même"
+appel POST /auth/register/patient "" \
+  "{\"email\":\"patient.$SUFFIXE@exemple.tn\",\"motDePasse\":\"patient-demo-2026\",\"nom\":\"Compte\",\"prenom\":\"Patient $SUFFIXE\",\"date_naissance\":\"1992-03-04\",\"telephone\":\"+216 20 000 001\",\"assurance\":\"CNAM\"}"
+attendu 201 "inscription du patient"
+MOI_ID=$(lire 'd["id"]')
+appel POST /auth/register/patient "" \
+  "{\"email\":\"PATIENT.$SUFFIXE@exemple.tn\",\"motDePasse\":\"patient-demo-2026\",\"nom\":\"Autre\",\"prenom\":\"Personne\",\"date_naissance\":\"1980-01-01\",\"telephone\":\"+216 20 000 002\",\"assurance\":\"CNAM\"}"
+attendu 409 "même email (majuscules ignorées) refusé"
+appel POST /auth/token/ "" "{\"username\":\"patient.$SUFFIXE@exemple.tn\",\"password\":\"patient-demo-2026\"}"
+attendu 200 "connexion du patient"
+MOI=$(lire 'd["access"]')
+appel GET /api/patients/ "$MOI"
+attendu 200 "le patient lit sa fiche"
+[ "$(lire '[p["id"] for p in d.get("results", d)]')" = "['$MOI_ID']" ] \
+  || { echo "ÉCHEC : le patient voit d'autres fiches : $CORPS"; exit 1; }
+appel POST /rendezvous "$MOI" "{\"patientId\":\"$MOI_ID\",\"medecinId\":$MEDECIN_ID,\"dateHeure\":\"${DEMAIN}T10:00:00\"}"
+attendu 201 "rendez-vous pris par le patient à 10:00"
+MON_RDV_ID=$(lire 'd["id"]')
+appel POST /rendezvous "$MOI" "{\"patientId\":\"$PATIENT_ID\",\"medecinId\":$MEDECIN_ID,\"dateHeure\":\"${DEMAIN}T10:30:00\"}"
+attendu 403 "rendez-vous au nom d'un autre patient refusé"
+appel GET "/rendezvous/$RDV_ID" "$MOI"
+attendu 404 "rendez-vous d'un autre patient invisible"
+appel GET /consultations "$MOI"
+attendu 403 "consultations interdites au patient"
+
+echo "4. Médecin : consultations puis clôture (événements Kafka)"
 appel POST /consultations "$MEDECIN" "{\"rendezVousId\":$RDV_ID,\"symptomes\":\"Fièvre\",\"diagnostic\":\"Grippe\"}"
 attendu 201 "consultation du rendez-vous $RDV_ID"
 CONSULTATION_ID=$(lire 'd["_id"]')
 appel PUT "/consultations/$CONSULTATION_ID/terminer" "$MEDECIN"
 attendu 200 "consultation $CONSULTATION_ID terminée"
+appel POST /consultations "$MEDECIN" "{\"rendezVousId\":$MON_RDV_ID,\"symptomes\":\"Migraine\",\"diagnostic\":\"Repos\"}"
+attendu 201 "consultation du rendez-vous $MON_RDV_ID (pris par le patient)"
+MA_CONSULTATION_ID=$(lire 'd["_id"]')
+appel PUT "/consultations/$MA_CONSULTATION_ID/terminer" "$MEDECIN"
+attendu 200 "consultation $MA_CONSULTATION_ID terminée"
 
-echo "4. Comptable : la facture apparaît, paiement"
+echo "5. Comptable : la facture apparaît, paiement"
 appel POST /auth/login "" "{\"email\":\"$COMPTABLE_EMAIL\",\"motDePasse\":\"$COMPTABLE_PASSWORD\"}"
 attendu 200 "connexion du comptable"
 COMPTABLE=$(lire 'd["token"]')
@@ -108,7 +139,22 @@ attendu 200 "paiement de la facture $FACTURE_ID"
 appel PUT "/factures/$FACTURE_ID/paiement" "$COMPTABLE" '{"modePaiement":"CARTE"}'
 attendu 409 "second paiement refusé"
 
-echo "5. Contrôles d'accès à la passerelle et à la facturation"
+echo "6. Patient : lecture de sa facture, rien d'autre"
+attendre_factures "$MOI_ID" 1
+MA_FACTURE_ID=$(lire 'd[0]["id"]')
+appel GET "/factures/patient/$MOI_ID" "$MOI"
+attendu 200 "le patient lit ses factures"
+[ "$(lire 'd[0]["consultationId"]')" = "$MA_CONSULTATION_ID" ] || { echo "ÉCHEC : mauvaise facture : $CORPS"; exit 1; }
+appel GET "/factures/$MA_FACTURE_ID" "$MOI"
+attendu 200 "le patient lit sa facture $MA_FACTURE_ID"
+appel PUT "/factures/$MA_FACTURE_ID/paiement" "$MOI" '{"modePaiement":"CARTE"}'
+attendu 403 "paiement refusé au patient"
+appel GET "/factures/$FACTURE_ID" "$MOI"
+attendu 404 "facture d'un autre patient invisible"
+appel GET "/factures/patient/$PATIENT_ID" "$MOI"
+attendu 403 "factures d'un autre patient refusées"
+
+echo "7. Contrôles d'accès à la passerelle et à la facturation"
 appel GET /factures
 attendu 401 "sans jeton"
 appel GET /factures "$REFRESH"
@@ -118,7 +164,7 @@ attendu 403 "médecin sans accès aux factures"
 appel GET /factures "$RECEPTION"
 attendu 403 "réception sans accès aux factures"
 
-echo "6. Test de panne : facturation arrêtée pendant la clôture d'une consultation"
+echo "8. Test de panne : facturation arrêtée pendant la clôture d'une consultation"
 docker compose stop ms-facturation-service >/dev/null 2>&1
 echo "  ok   ms-facturation-service arrêté"
 appel POST /rendezvous "$RECEPTION" "{\"patientId\":\"$PATIENT_ID\",\"medecinId\":$MEDECIN_ID,\"dateHeure\":\"${DEMAIN}T09:30:00\"}"

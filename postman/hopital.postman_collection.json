@@ -606,6 +606,198 @@
           ]
         }
       ]
+    },
+    {
+      "name": "7. Compte patient",
+      "item": [
+        {
+          "name": "Inscription patient (public)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/register/patient",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"patient.{{suffixe}}@exemple.tn\",\n  \"motDePasse\": \"patient-demo-2026\",\n  \"nom\": \"Compte\",\n  \"prenom\": \"Patient {{suffixe}}\",\n  \"date_naissance\": \"1992-03-04\",\n  \"telephone\": \"+216 20 000 001\",\n  \"assurance\": \"CNAM\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"monPatientId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Connexion patient (claims role et patientId)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/token/",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"patient.{{suffixe}}@exemple.tn\",\n  \"password\": \"patient-demo-2026\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"jetonPatient\", pm.response.json().access);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ma fiche : seulement la mienne",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jetonPatient}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/patients/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"une seule fiche, la mienne\", () => { const d = pm.response.json(); const l = d.results || d; pm.expect(l.map(p => p.id)).to.eql([pm.collectionVariables.get(\"monPatientId\")]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rendez-vous d'un autre patient : 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jetonPatient}}"
+              }
+            ],
+            "url": "{{baseUrl}}/rendezvous/{{rendezVousId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Factures d'un autre patient : 403",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jetonPatient}}"
+              }
+            ],
+            "url": "{{baseUrl}}/factures/patient/{{patientId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Payer une facture : 403",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jetonPatient}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/factures/{{factureId}}/paiement",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"modePaiement\": \"CARTE\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultations : 403",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jetonPatient}}"
+              }
+            ],
+            "url": "{{baseUrl}}/consultations"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ],
   "variable": [
@@ -659,6 +851,14 @@
     },
     {
       "key": "jetonAdmin",
+      "value": ""
+    },
+    {
+      "key": "jetonPatient",
+      "value": ""
+    },
+    {
+      "key": "monPatientId",
       "value": ""
     }
   ]

@@ -81,7 +81,8 @@ Routes de la passerelle :
 
 | Chemin | Service |
 |---|---|
-| `/auth/token/**` | patient (jeton de la réception) |
+| `/auth/token/**` | patient (jeton de la réception ou d'un patient) |
+| `/auth/register/patient` | patient (inscription publique d'un patient) |
 | `/api/patients/**` | patient |
 | `/auth/**`, `/medecins/**` | médecin (inscription, connexion, comptes) |
 | `/rendezvous/**` | rendez-vous |
@@ -96,6 +97,7 @@ Routes de la passerelle :
 | Comptable | `POST /auth/login` | `comptable@hopital.tn` / `comptable-demo-2026` |
 | Administrateur | `POST /auth/login` | `admin@hopital.tn` / `admin-demo-2026` |
 | Médecin | `POST /auth/register/medecin` puis `POST /auth/login` | compte à créer, code d'inscription `MED-2026` |
+| Patient | `POST /auth/register/patient` puis `POST /auth/token/` (`username` = email) | compte à créer ; une fiche déjà créée par la réception reçoit son compte par `POST /api/patients/{id}/compte/` |
 | Grafana | http://localhost:3000 | `admin` / `grafana-demo-2026` |
 
 Valeurs de démonstration uniquement : à changer dans `.env` en dehors d'une démo.
@@ -113,6 +115,11 @@ Automatique : `bash scripts/demo-e2e.sh` (bash, curl, python 3). Le script s'arr
 4. **Facturation** : le comptable voit la facture du patient, la paie (200), un second paiement est refusé (409).
 5. **Administration** : l'administrateur ajoute un médecin (201), un médecin ne le peut pas (403).
 6. **Contrôles d'accès** : sans jeton 401, jeton de rafraîchissement 401, médecin sur les factures 403.
+7. **Compte patient** : inscription, connexion, il ne voit que sa fiche ; rendez-vous d'un autre 404,
+   factures d'un autre 403, paiement 403, consultations 403.
+
+`scripts/demo-e2e.sh` va plus loin : le patient prend lui-même un rendez-vous, et après la consultation
+il lit sa facture mais ne peut pas la payer (403).
 
 Pour la résilience, `scripts/demo-e2e.sh` arrête aussi la facturation pendant la clôture d'une consultation :
 la facture est créée après le redémarrage. Dans Grafana, un service arrêté passe à DOWN, et le panneau
@@ -122,9 +129,9 @@ la facture est créée après le redémarrage. Dans Grafana, un service arrêté
 
 | Service | Commande | Tests |
 |---|---|---|
-| Services Java | `mvn -B verify` dans le dossier du service | config 2, médecin 7, rendez-vous 26, facturation 25 |
-| `ms-consultation-service` | `npm ci` puis `npm test` (sans base ni Kafka) | 8 |
-| `ms-patient-service` | `python manage.py test` (PostgreSQL nécessaire) | 4 |
+| Services Java | `mvn -B verify` dans le dossier du service | config 2, médecin 7, rendez-vous 31, facturation 25 |
+| `ms-consultation-service` | `npm ci` puis `npm test` (sans base ni Kafka) | 9 |
+| `ms-patient-service` | `python manage.py test` (PostgreSQL nécessaire) | 14 |
 
 `discovery-service` et `api-gateway` n'ont pas de tests : `mvn -B verify` vérifie seulement leur compilation.
 

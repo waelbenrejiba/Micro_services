@@ -17,6 +17,10 @@ const authentifier = (req, res, next) => {
     if (req.user.token_type === "refresh") {
         return res.status(401).json({ message: "Jeton invalide ou expiré" });
     }
+    // un patient n'a accès à aucune consultation (données médicales), même par les routes de facturation
+    if (req.user.role === "PATIENT") {
+        return res.status(403).json({ message: "Accès refusé aux patients" });
+    }
     next();
 };
 

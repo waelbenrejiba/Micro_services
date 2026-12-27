@@ -29,6 +29,11 @@ spring:
           ms-patient-service:
             url: ${PATIENT_URL:}
 
+# Clé des jetons JWT, la même pour tous les services (HS256)
+security:
+  jwt:
+    secret: ${JWT_SECRET:cle-de-developpement-a-changer-32-caracteres}
+
 # Compte de ce service auprès de ms-patient-service (vide : transmet le jeton de l'utilisateur)
 patient:
   compte:

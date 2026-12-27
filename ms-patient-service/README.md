@@ -23,6 +23,23 @@ curl -X POST http://localhost:8080/auth/token/ -H "Content-Type: application/jso
 
 La passerelle transmet `/auth/token/**` à `/api/auth/token/**` de ce service.
 
+Le jeton d'accès contient le claim `role` (`PATIENT` ou `RECEPTIONNISTE`) et, pour un patient, `patientId`.
+Un jeton obtenu par `/auth/token/refresh/` garde ces claims.
+
+## Comptes patient
+
+- Inscription publique : `POST /auth/register/patient` (passerelle) → `POST /api/auth/register/patient/`,
+  avec `email`, `motDePasse`, `nom`, `prenom`, `date_naissance`, `telephone`, `assurance`.
+  Le compte et la fiche sont créés dans une seule transaction ; le mot de passe passe les validateurs de Django
+  (400 sinon). Réponse 201 `{"id": "<patientId>", "email": "..."}`.
+- 409 si l'email existe déjà (majuscules ignorées).
+- 409 « adressez-vous à la réception » si une fiche identique existe (nom, prénom, date de naissance) :
+  elle n'est jamais rattachée automatiquement. La réception crée alors le compte :
+  `POST /api/patients/{id}/compte/` avec `email` et `motDePasse` (409 si la fiche a déjà un compte).
+- Connexion : `POST /auth/token/` avec `username` = l'email.
+- Un patient ne voit que sa fiche (liste, `count`, recherche) ; la fiche d'un autre répond 404 ; aucune écriture (403).
+- Les fiches existantes restent sans compte (champ en lecture `a_compte`).
+
 ## API
 
 | Méthode | Chemin | Droits |
@@ -33,6 +50,8 @@ La passerelle transmet `/auth/token/**` à `/api/auth/token/**` de ce service.
 | POST | `/api/patients/` | administrateur (`is_staff`) ou groupe `Administrateurs` / `Receptionnistes` |
 | PUT / PATCH | `/api/patients/{id}/` | idem |
 | DELETE | `/api/patients/{id}/` | idem |
+| POST | `/api/patients/{id}/compte/` | idem : crée le compte d'une fiche existante |
+| POST | `/api/auth/register/patient/` | public |
 
 - `id` est un UUID : c'est le `patientId` utilisé par rendez-vous, consultation et facturation.
 - Champs : `nom`, `prenom`, `date_naissance` (pas dans le futur), `telephone`, `assurance` (facultatif).

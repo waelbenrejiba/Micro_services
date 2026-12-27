@@ -2,6 +2,44 @@
 
 Chaque ligne : fichier, raison, personne à prévenir. Aucune API existante n'est modifiée ni supprimée.
 
+## Décisions prises seul
+
+| Décision | Raison |
+|---|---|
+| Points de sauvegarde par un 3e script hors du projet, `integration-synchroniser.ps1` (vide la copie sauf `.git`, recopie, contrôles, commit local) | Un fichier supprimé du projet doit aussi disparaître de la branche ; `robocopy /MIR` risquerait de toucher `.git` |
+| `integration-pousser.ps1` pousse aussi quand tout est déjà dans des commits locaux | Les points de sauvegarde font des commits locaux avant le push |
+| Construction de la copie `integration-git` avec `docker compose -p hopital-integration` | Le compose fixe `name: hopital` : sans `-p`, la construction remplacerait les images de la pile en cours |
+| Lot 6 : le compte Django d'un patient a pour `username` son email en minuscules ; à la connexion (`/auth/token/`), un identifiant contenant `@` est mis en minuscules | Email comparé sans tenir compte des majuscules, sans nouveau modèle d'utilisateur |
+| Lot 6 : claim `role` = `PATIENT` si le compte est lié à une fiche, sinon `RECEPTIONNISTE` (compte réception et compte technique de rendez-vous) | Seuls ces deux types de comptes existent dans ms-patient-service |
+| Lot 6 : rendez-vous ou facture d'un autre patient en 404 (on ne révèle pas qu'il existe) ; `patientId` d'un autre dans le corps ou le filtre en 403 | Règle demandée ; même choix que la facturation |
+| Lot 6 : `POST /api/patients/{id}/compte/` réservé à la réception (le patient n'a aucune écriture) | Seule la réception peut rattacher un compte à une fiche existante |
+
+## Lot 6 : comptes patient
+
+| Fichier | Modification | Raison | À prévenir |
+|---|---|---|---|
+| `ms-patient-service/patients/models.py` | Champ `compte` : lien optionnel et unique (`OneToOneField`, `null=True`) vers un `User` Django | Un patient peut avoir un compte ; les fiches existantes restent sans compte | Wael |
+| `ms-patient-service/patients/migrations/0002_compte_patient.py` (nouveau) | Ajout de la colonne `compte_id` | Vérifié sur la base de démo : 17 fiches avant et après, même empreinte md5 des données, `compte_id` vide partout | Wael |
+| `ms-patient-service/patients/comptes.py` (nouveau) | Inscription publique `POST /api/auth/register/patient/` (compte + fiche dans une transaction, validateurs Django, 409 si l'email existe, 409 « adressez-vous à la réception » si une fiche identique existe, jamais de rattachement automatique) ; jeton avec claims `role` et `patientId` (gardés après refresh) ; création d'un compte pour une fiche existante | Comptes patient | Wael |
+| `ms-patient-service/patients/views.py` | Un patient ne voit que sa fiche (liste, count, recherche ; fiche d'un autre : 404 ; écritures : 403) ; action `POST /api/patients/{id}/compte/` (réception) | Isolation des patients | Wael |
+| `ms-patient-service/patients/serializers.py` | Champ en lecture `a_compte` | La réception voit si une fiche a déjà un compte | Wael |
+| `ms-patient-service/config/urls.py`, `config/settings.py` | Route d'inscription ; `SIMPLE_JWT["TOKEN_OBTAIN_SERIALIZER"]` | — | Wael |
+| `ms-patient-service/patients/test_comptes.py` (nouveau) | 10 tests, dont patient A contre patient B | — | Wael |
+| `api-gateway/src/main/resources/application.yml` | Route `patient-inscription` : `/auth/register/patient` → `lb://ms-patient-service`, `/api/auth/register/patient/` (avec le `/` final exigé par Django), placée avant la route médecin qui capte `/auth/**` | Inscription patient via la passerelle | Aziz, Wael |
+| `ms-rendezvous-service/pom.xml` | `spring-boot-starter-oauth2-resource-server` | Vérification du JWT | Salima |
+| `ms-rendezvous-service/.../security/SecurityConfig.java` (nouveau) | JWT HS256 obligatoire (`JWT_SECRET`), jetons refresh refusés ; santé, métriques et Swagger libres ; profil `demo` sans jeton | Le service n'en vérifiait aucun | Salima |
+| `ms-rendezvous-service/.../security/AccesPatient.java`, `exception/AccesInterditException.java` (nouveaux), `exception/GestionErreurs.java` | Lecture du `patientId` du jeton patient (403 s'il est absent ou invalide) ; réponse 403 | — | Salima |
+| `ms-rendezvous-service/.../controller/RendezVousController.java` | Rôle PATIENT : seulement ses rendez-vous (corps ou filtre d'un autre : 403 ; liste limitée aux siens ; rendez-vous d'un autre : 404). Autres rôles inchangés | Comptes patient | Salima |
+| `ms-rendezvous-service/src/main/resources/application.yml`, `docker-compose.integration.yml`, `docker-compose.yml` (racine) | `security.jwt.secret: ${JWT_SECRET:...}` ; `JWT_SECRET` dans les deux compose | Même secret que les autres services | Salima |
+| `ms-rendezvous-service/src/test/.../RendezVousApiTest.java` | Chaque requête porte un jeton réception ; le test du relais du jeton utilise un jeton valide refusé par le faux service médecin. Aucun test supprimé. 4 tests ajoutés (401 sans jeton ou avec refresh, patient A contre B, patient sans `patientId`) | Les tests appelaient l'API sans jeton | Salima |
+| `ms-rendezvous-service/src/test/.../ProfilDemoTest.java` (nouveau) | Le profil `demo` reste utilisable sans jeton | — | Salima |
+| `ms-consultation-service/src/routes/consultationRoutes.js` | Rôle PATIENT : 403 sur toutes les routes, y compris `/consultations/facturation` et `/consultations/{id}/facturation` | Ces routes acceptaient tout jeton valide | Amal |
+| `ms-consultation-service/test/consultation.test.js` | 1 test : patient refusé sur 10 routes, sans lecture en base | — | Amal |
+| `ms-patient-service/README.md`, `ms-rendezvous-service/README.md` | Sections comptes patient et vérification du jeton | Documenter les nouvelles règles | Wael, Salima |
+| `scripts/demo-e2e.sh`, `postman/hopital.postman_collection.json` | Inscription et connexion d'un patient, rendez-vous pris par lui, rendez-vous d'un autre en 404, sa facture lisible, paiement refusé (403) | Preuve du lot 6 | — |
+
+`ms-facturation-service` (ma partie) : aucune modification, l'accès du patient à ses factures existait déjà ; vérifié avec un vrai jeton patient à travers la passerelle (`demo-e2e.sh`, étape 6).
+
 ## Lot 5 : écarts avec le sujet et le cahier des charges
 
 | Fichier | Modification | Raison | À prévenir |

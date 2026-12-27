@@ -18,6 +18,13 @@ spring:
             - Path=/auth/token/**
           filters:
             - PrefixPath=/api
+        # inscription publique d'un patient ; Django exige le "/" final sur un POST
+        - id: patient-inscription
+          uri: lb://ms-patient-service
+          predicates:
+            - Path=/auth/register/patient,/auth/register/patient/
+          filters:
+            - SetPath=/api/auth/register/patient/
         - id: patient
           uri: lb://ms-patient-service
           predicates:

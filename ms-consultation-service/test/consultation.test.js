@@ -95,6 +95,33 @@ test("GET /consultations?patientId= reste disponible", async () => {
     assert.deepEqual(recu.filtre, { patientId: "patient-2" });
 });
 
+// ----- rôle PATIENT : aucun accès -----
+
+test("un patient est refusé (403) partout, y compris sur ses propres données et la facturation", async () => {
+    const PATIENT_A = jeton({ user_id: 5, token_type: "access", role: "PATIENT", patientId: "patient-a" });
+    const find = mock.method(Consultation, "find", () => ({ sort: async () => [] }));
+    const findById = mock.method(Consultation, "findById", async () => null);
+    const routes = [
+        ["GET", "/consultations/facturation"],
+        ["GET", "/consultations/facturation?patientId=patient-a"],
+        ["GET", "/consultations/c1/facturation"],
+        ["GET", "/consultations/patient/patient-a"],
+        ["GET", "/consultations/patient/patient-b"],
+        ["GET", "/consultations?patientId=patient-a"],
+        ["GET", "/consultations/c1"],
+        ["POST", "/consultations"],
+        ["PUT", "/consultations/c1"],
+        ["PUT", "/consultations/c1/terminer"],
+    ];
+    for (const [methode, chemin] of routes) {
+        const rep = await appel(methode, chemin, { auth: PATIENT_A, corps: methode === "GET" ? undefined : {} });
+        assert.equal(rep.status, 403, `${methode} ${chemin}`);
+    }
+    assert.equal(find.mock.callCount(), 0); // la base n'est même pas lue
+    assert.equal(findById.mock.callCount(), 0);
+    assert.equal(appelsRdv, 0);
+});
+
 // ----- appel vers rendez-vous : nouvel essai et disjoncteur -----
 
 const creerConsultation = () => {

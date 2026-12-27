@@ -1,5 +1,6 @@
 import uuid
 
+from django.conf import settings
 from django.db import models
 from django.core.validators import RegexValidator
 
@@ -38,6 +39,15 @@ class Patient(models.Model):
         max_length=150,
         blank=True,
         default=""
+    )
+
+    # Compte de connexion du patient. Facultatif : une fiche créée par la réception n'en a pas.
+    compte = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="patient"
     )
 
     created_at = models.DateTimeField(

@@ -123,6 +123,7 @@ services:
       PATIENT_URL: http://ms-patient-service:8000
       PATIENT_USER: reception
       PATIENT_PASSWORD: reception-demo-2026
+      JWT_SECRET: *jwt
       CONFIG_ENABLED: "true"
       CONFIG_SERVER_URL: *config
     depends_on:

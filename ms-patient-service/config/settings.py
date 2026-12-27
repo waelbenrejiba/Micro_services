@@ -141,6 +141,8 @@ SPECTACULAR_SETTINGS = {
 }
 
 SIMPLE_JWT = {
+    # ajoute les claims role et patientId (patients/comptes.py)
+    "TOKEN_OBTAIN_SERIALIZER": "patients.comptes.JetonSerializer",
     "ACCESS_TOKEN_LIFETIME": __import__("datetime").timedelta(minutes=30),
     "REFRESH_TOKEN_LIFETIME": __import__("datetime").timedelta(days=1),
 }

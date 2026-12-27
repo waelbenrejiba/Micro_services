@@ -7,6 +7,9 @@ from .models import Patient
 
 class PatientSerializer(serializers.ModelSerializer):
 
+    # Vrai si la fiche a un compte de connexion (le compte lui-même n'est pas exposé)
+    a_compte = serializers.SerializerMethodField()
+
     class Meta:
         model = Patient
         fields = [
@@ -16,6 +19,7 @@ class PatientSerializer(serializers.ModelSerializer):
             "date_naissance",
             "telephone",
             "assurance",
+            "a_compte",
             "created_at",
             "updated_at",
         ]
@@ -53,6 +57,9 @@ class PatientSerializer(serializers.ModelSerializer):
             )
 
         return value
+
+    def get_a_compte(self, patient):
+        return patient.compte_id is not None
 
     def validate_telephone(self, value):
         return value.strip()

@@ -36,7 +36,8 @@ Corps de POST et PUT (mettre une date future) :
 ```
 
 - **400** : champ manquant ou date passée
-- **401** : jeton absent ou expiré (avec le vrai service médecin)
+- **401** : jeton absent, invalide, expiré ou de rafraîchissement
+- **403** : patient qui agit pour un autre patient
 - **404** : patient, médecin ou rendez-vous inconnu
 - **409** : médecin non disponible, créneau déjà pris, patient déjà occupé, rendez-vous annulé
 - **503** : service patient ou médecin en panne
@@ -92,7 +93,12 @@ Le code des services médecin et patient n'est pas modifié. `docker-compose.int
 
 ## Règles d'intégration
 
-- **Jeton JWT** : l'en-tête `Authorization` reçu est transmis au service médecin. Sans jeton valide : 401.
+- **Jeton JWT** : vérifié par ce service (HS256, `JWT_SECRET`, même clé que la passerelle) ; jetons de
+  rafraîchissement refusés ; santé, métriques et Swagger restent libres ; le profil `demo` n'exige aucun jeton.
+  L'en-tête `Authorization` reçu est aussi transmis au service médecin. Sans jeton valide : 401.
+- **Rôle PATIENT** (claim `role`, avec `patientId`) : il crée, voit, reporte et annule seulement ses rendez-vous.
+  `patientId` du corps ou du filtre différent du sien : 403 ; sans filtre, la liste ne contient que les siens ;
+  rendez-vous d'un autre : 404 ; jeton patient sans `patientId` valide : 403. Les autres rôles ne changent pas.
 - **Compte patient** : ms-patient-service n'accepte que ses propres jetons. Ce service s'y connecte donc avec son compte
   (`PATIENT_USER`, `PATIENT_PASSWORD`) et renouvelle son jeton quand il expire.
 - **Disponibilités** : `jour` accepte `Lundi` (chaque semaine), `2027-01-11` ou `11/01/2027` ;

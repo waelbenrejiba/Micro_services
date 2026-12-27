@@ -21,6 +21,8 @@ services:
       # Compte utilisé par ce service pour lire les patients
       PATIENT_USER: reception
       PATIENT_PASSWORD: ${RECEPTION_PASSWORD:-reception-demo-2026}
+      # même clé que les jetons de ms-patient-service et ms-medecin-service
+      JWT_SECRET: ${JWT_SECRET:-cle-de-developpement-a-changer-32-caracteres}
     depends_on:
       rendezvous-db:
         condition: service_healthy
