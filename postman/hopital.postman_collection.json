@@ -333,7 +333,7 @@
           ]
         },
         {
-          "name": "Factures du patient (relancer si vide : Kafka est asynchrone)",
+          "name": "Factures du patient (attend la facture : Kafka est asynchrone)",
           "request": {
             "method": "GET",
             "header": [
@@ -350,7 +350,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "// laisse quelques secondes à Kafka et à la facturation",
+                  "// laisse quelques secondes à Kafka et à la facturation avant chaque essai",
                   "setTimeout(() => {}, 3000);"
                 ]
               }
@@ -360,6 +360,15 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
+                  "// Facture pas encore là (liste vide) ou service pas encore joignable : on relance cette requête, 20 fois au plus (60 s)",
+                  "const essai = Number(pm.collectionVariables.get(\"essaisFacture\") || 0) + 1;",
+                  "const prete = pm.response.code === 200 && pm.response.json().length >= 1;",
+                  "if (!prete && essai < 20) {",
+                  "  pm.collectionVariables.set(\"essaisFacture\", essai);",
+                  "  pm.execution.setNextRequest(pm.info.requestName);",
+                  "  return;",
+                  "}",
+                  "pm.collectionVariables.set(\"essaisFacture\", 0);",
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"une facture\", () => pm.expect(pm.response.json().length).to.be.at.least(1));",
                   "const f = pm.response.json()[0];",
@@ -860,6 +869,10 @@
     {
       "key": "monPatientId",
       "value": ""
+    },
+    {
+      "key": "essaisFacture",
+      "value": "0"
     }
   ]
 }

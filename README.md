@@ -180,6 +180,9 @@ encore tourné sur GitHub.
   Voir `frontend/README.md`.
 - Frontend : la connexion d'un patient laisse une ligne « 401 » dans la console du navigateur (réponse attendue
   de `/auth/login` avant l'essai sur `/auth/token/`). Aucune erreur JavaScript.
+- Juste après le redémarrage d'un service, la passerelle peut répondre 500 (« Connection refused ») ou 503 pendant
+  environ 30 s, le temps que son cache Eureka se mette à jour. La collection Postman attend la facture en relançant
+  la requête (60 s au plus).
 - Frontend : la police vient de Google Fonts ; sans Internet, le navigateur prend une police par défaut.
 - Le cahier des charges complet n'est pas dans le dépôt : `docs/CONFORMITE.md` s'appuie sur les exigences du
   professeur et sur les points du cahier des charges repris dans les consignes du projet.

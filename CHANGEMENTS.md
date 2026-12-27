@@ -73,6 +73,7 @@ Changement visible : sans jeton valide, l'API répond maintenant 401 (avant, ell
 | Lot 7 : pas de renouvellement automatique du jeton ; sur 401, retour à la connexion avec « Session expirée » | Plus simple ; demandé : « 401 (reconnexion) » |
 | Lot 7 : créneaux proposés calculés dans le front à partir des disponibilités (mêmes règles que ms-rendezvous-service : 30 min, à l'heure pile ou à la demie) ; un créneau déjà pris est refusé par le serveur (409, message affiché) | Aucune route « créneaux libres » côté serveur, et un patient ne voit pas les rendez-vous des autres |
 | Lot 7 : la réception choisit le patient parmi les 100 premières fiches (`page_size=100`) | Limite de pagination du service patient ; notée dans les limites |
+| Postman : la requête « Factures du patient » se relance toutes les 3 s (60 s au plus) au lieu d'une seule attente de 3 s | Vérification finale : lancée juste après le test de panne, la collection échouait (passerelle en 500/503 le temps de rafraîchir Eureka) ; aucune assertion retirée |
 | Lot 7 : `nginx:1.27-alpine` pour servir le front | Image officielle ; aucune version existante n'est montée |
 
 ## Lot 7 : front-end
@@ -278,3 +279,22 @@ Le dossier `.github/modernize/` (journaux de l'outil) a été supprimé avant le
   rien en DLT. La violation d'unicité est réellement levée par la base puis rattrapée.
 - Persistance de Kafka dans le compose racine : conteneur supprimé puis recréé avec le même volume, l'événement
   publié avant est traité.
+
+## Vérification finale (28/12/2026, depuis zéro)
+
+| Vérification | Résultat |
+|---|---|
+| Pile arrêtée, volumes du projet `hopital` seulement supprimés (8), `docker compose build --no-cache`, `up -d` | 9 images construites ; 16 conteneurs `healthy` en moins de 2 minutes (`api-gateway` n'a pas de healthcheck) |
+| Tests | config 2, médecin 7, rendez-vous 31, facturation 25 (Maven dans `maven:3.9-eclipse-temurin-17`), consultation 9 (`npm test`), patient 14 (PostgreSQL 17) : 88 tests, 0 échec |
+| `scripts/demo-e2e.sh` | 2 passages de suite réussis, 36 contrôles chacun, test de panne compris |
+| Newman | Premier essai : 9 assertions en échec juste après le test de panne (cause et correction dans « Décisions prises seul ») ; après correction, relancé juste après un redémarrage de la facturation : 32 assertions, 0 échec |
+| Parcours navigateur (Playwright) | 5 rôles, 35 contrôles, 14 captures ; aucune erreur JavaScript ; seules lignes de la console : 3 « 401 » attendus de `/auth/login` (connexion patient) |
+| Eureka | 6 applications (passerelle et 5 services métier), une instance UP chacune |
+| Prometheus | 8 cibles sur 8 UP |
+| Grafana | 6 panneaux sur 6 avec des données |
+
+À signaler à Wael (non corrigé, code antérieur) : `pyflakes` trouve deux imports inutilisés, `datetime.date` dans
+`patients/tests.py` et `rest_framework.status` dans `patients/views.py`.
+
+À signaler à Aziz : juste après le redémarrage d'un service, la passerelle répond 500 (« Connection refused ») tant
+que son cache Eureka pointe vers l'ancienne instance (environ 30 s).
