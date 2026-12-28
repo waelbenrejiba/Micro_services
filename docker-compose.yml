@@ -12,7 +12,7 @@ services:
   api-gateway:
     build: ./api-gateway
     environment:
-      JWT_SECRET: "${JWT_SECRET:<*k^7Haa.ssSecT:mCE+^.Z76Yr6zJwz@reFjZ1nv[q}"
+      ${JWT_SECRET}
       EUREKA_URL: "http://discovery-service:8761/eureka"
     ports: ["8080:8080"]
     depends_on: [discovery-service]
