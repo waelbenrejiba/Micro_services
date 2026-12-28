@@ -34,6 +34,20 @@ class PatientViewSet(viewsets.ModelViewSet):
 
     ordering = ["nom", "prenom"]
 
+    def create(self, request, *args, **kwargs):
+        # Doublon refusé : même nom, prénom (sans tenir compte des majuscules) et date de
+        # naissance qu'une fiche existante. Même règle qu'à l'inscription en ligne (comptes.py).
+        fiche = self.get_serializer(data=request.data)
+        fiche.is_valid(raise_exception=True)
+        donnees = fiche.validated_data
+        if Patient.objects.filter(nom__iexact=donnees["nom"], prenom__iexact=donnees["prenom"],
+                                  date_naissance=donnees["date_naissance"]).exists():
+            return Response(
+                {"detail": "Une fiche existe déjà pour ce patient (même nom, prénom et date de naissance)."},
+                status=status.HTTP_409_CONFLICT)
+        self.perform_create(fiche)
+        return Response(fiche.data, status=status.HTTP_201_CREATED)
+
     def get_queryset(self):
         queryset = super().get_queryset()
 

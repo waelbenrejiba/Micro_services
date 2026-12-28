@@ -14,9 +14,14 @@ Bonjour Aziz, voici ce que j'ai modifié dans tes services pour l'intégration (
 - **ms-medecin-service** : comptes `COMPTABLE` et `ADMIN` créés au démarrage depuis des variables d'environnement ;
   `POST /medecins` réservé à `ADMIN` ; `ADMIN` peut modifier les disponibilités de tout médecin ; 7 tests ;
   métriques, traces, configuration centralisée ; section « API médecins » dans le README.
-- **discovery-service** : métriques Prometheus.
+- **discovery-service** : métriques Prometheus ; cache en lecture seule du registre désactivé
+  (`use-read-only-response-cache: false`), pour que la passerelle voie tout de suite un service arrêté ou redémarré.
+- **api-gateway, service injoignable** (28/12) : nouvelle classe `ServiceIndisponible` : 503 avec un message JSON
+  clair au lieu d'un 500 ; registre Eureka relu toutes les 5 s et cache du load balancer de 5 s (au lieu de 30 s et
+  35 s). Reprise après un redémarrage : environ 3 s au lieu de 53 s. Aucun nouvel essai automatique.
 - Une montée de version Java 25 faite par un outil a été annulée : vous restez en Boot 3.3.5, Cloud 2023.0.3, Java 17.
-Aucune route existante n'a changé de comportement, sauf le refus des jetons `refresh`.
+Aucune route existante n'a changé de comportement, sauf le refus des jetons `refresh` et le 503 (au lieu de 500)
+quand un service est injoignable.
 
 ### Wael (ms-patient-service, observabilité, frontend)
 
@@ -27,7 +32,9 @@ Bonjour Wael, voici ce que j'ai modifié dans tes parties :
   sans compte, vérifié sans perte de données) ; inscription publique `POST /api/auth/register/patient/` ; 409 si
   l'e-mail existe ou si une fiche identique existe (jamais de rattachement automatique) ; la réception crée le compte
   d'une fiche avec `POST /api/patients/{id}/compte/` ; claims `role` et `patientId` dans les jetons ; un patient ne
-  voit que sa fiche et n'écrit rien. 14 tests.
+  voit que sa fiche et n'écrit rien.
+- **Doublons** (28/12, demandé par le cahier des charges) : `POST /api/patients/` répond 409 si une fiche a déjà le
+  même nom, prénom (majuscules ignorées) et date de naissance, comme l'inscription en ligne. 16 tests.
 - **Observabilité** : Prometheus, Grafana (tableau « Hôpital ») et Zipkin dans le compose (`observabilite/`).
 - **frontend** : extrait de ta branche `frontend` dans `frontend/`, branché au vrai back-end (plus de `demo.ts`),
   rôle lu dans le jeton, pages par rôle, Dockerfile nginx, service sur le port 4200. Ton style visuel est gardé.
@@ -75,6 +82,13 @@ Changement visible : sans jeton valide, l'API répond maintenant 401 (avant, ell
 | Lot 7 : la réception choisit le patient parmi les 100 premières fiches (`page_size=100`) | Limite de pagination du service patient ; notée dans les limites |
 | Postman : la requête « Factures du patient » se relance toutes les 3 s (60 s au plus) au lieu d'une seule attente de 3 s | Vérification finale : lancée juste après le test de panne, la collection échouait (passerelle en 500/503 le temps de rafraîchir Eureka) ; aucune assertion retirée |
 | Lot 7 : `nginx:1.27-alpine` pour servir le front | Image officielle ; aucune version existante n'est montée |
+| Passerelle : 503 aussi quand Eureka ne connaît aucune instance du service (pas seulement « Connection refused » ou délai de connexion dépassé), avec le même message JSON | Dans les deux cas, le service est injoignable ; le client reçoit la même réponse |
+| Passerelle : aucun nouvel essai, même pour un GET | Demandé pour POST et PUT ; pour un GET, un nouvel essai vers la seule instance (qui ne répond pas) n'apporterait rien |
+| Passerelle : délai de réponse gardé à 10 s (pas 2 s) | La clôture d'une consultation enchaîne plusieurs appels ; un délai de 2 s couperait des requêtes qui réussissent |
+| Eureka : cache en lecture seule désactivé plutôt que rafraîchi plus souvent | Une seule ligne de configuration ; le registre lu est toujours à jour |
+| Cahier des charges : `docs/cahier-des-charges.docx` copié depuis `Téléchargements\cahier_des_charges_hopital.docx` (deux copies identiques, même empreinte md5) | Le fichier demandé n'était pas dans `docs/` |
+| Cahier des charges : doublon de fiche à la réception refusé par 409 (même règle et même code que l'inscription en ligne) | Fonctionnalité 1 (« éviter les doublons ») ; petit écart, donc corrigé |
+| Cahier des charges : non corrigés, notés dans `docs/CONFORMITE.md` : chemins patient en `/api/patients/`, pas de modification ni suppression d'un médecin, médecin en H2, outils de démonstration publiés, premier appel lent (jusqu'à 6 s) avant l'ouverture du disjoncteur | Changements trop larges (front-end, OpenFeign, Postman, nouvelles routes) ou hors de l'API du cahier des charges |
 
 ## Lot 7 : front-end
 
@@ -293,8 +307,45 @@ Le dossier `.github/modernize/` (journaux de l'outil) a été supprimé avant le
 | Prometheus | 8 cibles sur 8 UP |
 | Grafana | 6 panneaux sur 6 avec des données |
 
-À signaler à Wael (non corrigé, code antérieur) : `pyflakes` trouve deux imports inutilisés, `datetime.date` dans
-`patients/tests.py` et `rest_framework.status` dans `patients/views.py`.
+À signaler à Wael : `pyflakes` trouvait deux imports inutilisés, `datetime.date` dans `patients/tests.py` et
+`rest_framework.status` dans `patients/views.py`. Ils sont maintenant utilisés par le contrôle des doublons et ses
+tests (section « Passerelle et cahier des charges »).
 
-À signaler à Aziz : juste après le redémarrage d'un service, la passerelle répond 500 (« Connection refused ») tant
-que son cache Eureka pointe vers l'ancienne instance (environ 30 s).
+À signaler à Aziz : juste après le redémarrage d'un service, la passerelle répondait 500. Corrigé, voir la section
+« Passerelle et cahier des charges ».
+
+## Passerelle et cahier des charges (28/12/2026, après le push de la branche `integration`)
+
+Changements de comportement : un service injoignable répond 503 au lieu de 500 ; `POST /api/patients/` répond 409
+pour un doublon. Aucune route n'est supprimée.
+
+| Fichier | Modification | Raison | À prévenir |
+|---|---|---|---|
+| `api-gateway/src/main/java/tn/hopital/gateway/ServiceIndisponible.java` (nouveau) | Gestionnaire d'erreurs placé avant celui de Spring Boot : connexion refusée ou expirée, hôte introuvable, aucune instance dans Eureka → 503 `{"status":503,"erreur":"Service indisponible","message":"<service> est momentanément injoignable, réessayez dans quelques secondes.","path":...}`. Les autres erreurs gardent leur traitement | Un service arrêté donnait un 500 | Aziz |
+| `api-gateway/src/main/resources/application.yml` | `eureka.client.registry-fetch-interval-seconds: 5` (défaut 30) ; `spring.cloud.loadbalancer.cache.ttl: 5s` (défaut 35 s) | Reprise plus rapide | Aziz |
+| `discovery-service/src/main/resources/application.yml` | `eureka.server.use-read-only-response-cache: false` | Le cache en lecture seule n'était rafraîchi que toutes les 30 s | Aziz |
+| `ms-patient-service/patients/views.py` | `create` : 409 « Une fiche existe déjà pour ce patient (même nom, prénom et date de naissance). » ; même requête que l'inscription en ligne | Cahier des charges, fonctionnalité 1 | Wael |
+| `ms-patient-service/patients/tests.py` | 2 tests : doublon (majuscules différentes) refusé ; homonyme né un autre jour accepté | Le premier échoue sans la correction (201 au lieu de 409, vérifié) | Wael |
+| `docs/cahier-des-charges.docx` (nouveau), `docs/CONFORMITE.md` | Comparaison point par point : API de chaque service, 8 fonctionnalités, exigences non fonctionnelles | Demandé | — |
+
+**Cause exacte du 500.** À l'arrêt, la facturation se déclare `DOWN` dans Eureka, mais la passerelle ne le voit
+qu'après trois caches successifs : le cache en lecture seule du serveur Eureka (rafraîchi toutes les 30 s), la
+copie du registre dans la passerelle (relue toutes les 30 s) et le cache du load balancer (35 s). Pendant ce temps,
+la passerelle envoie les requêtes à l'ancienne adresse ; l'exception `ConnectException` (« Connection refused »,
+ou délai de connexion de 2 s dépassé) n'était pas traduite et devenait un 500. Après le redémarrage, le même retard
+jouait dans l'autre sens : l'état `DOWN` arrivait dans la passerelle alors que le service était déjà revenu, d'où
+43 s de 503 « No servers available » après quelques réponses 200.
+
+**Mesure** : `/factures` appelé chaque seconde avec un jeton comptable ; facturation arrêtée (`docker compose stop`),
+puis redémarrée 20 s plus tard.
+
+| | Avant | Après |
+|---|---|---|
+| Codes reçus | 200 → 500 pendant 56 s (26 réponses) → 200 pendant 5 s → 503 pendant 43 s (27 réponses) → 200 | 200 → 503 (27 réponses, message JSON) → 200 |
+| Réponses 500 | 26 | 0 |
+| Délai de reprise (service redémarré, inscrit `UP` dans Eureka → réponses 200 stables) | 53 s (`UP` à 12:51:06, 200 stables à partir de 12:51:59) | 3 s (`UP` à 13:08:38, 200 à 13:08:41) |
+
+Contrôles : pendant l'arrêt, `PUT /factures/10/paiement` répond 503 en 0,04 s, deux fois de suite (aucun nouvel
+essai : aucun filtre `Retry` dans la configuration) ; sans jeton 401, route inconnue 404, `/medecins` 200, comme
+avant. Ensuite : `scripts/demo-e2e.sh` réussi deux fois de suite (36 contrôles chacun, test de panne compris),
+puis Newman lancé juste après : 26 requêtes, 32 assertions, 0 échec. Tests patient : 16, tous passent.

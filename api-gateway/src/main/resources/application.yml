@@ -9,6 +9,10 @@ spring:
   cloud:
     config:
       enabled: ${CONFIG_ENABLED:false}
+    loadbalancer:
+      cache:
+        # liste des instances gardée 5 s au lieu de 35 s : reprise plus rapide après un redémarrage
+        ttl: 5s
     gateway:
       routes:
         # doit rester avant "medecin", qui capte /auth/**
@@ -58,6 +62,8 @@ management:
     enabled: false
 eureka:
   client:
+    # registre Eureka relu toutes les 5 s au lieu de 30 s
+    registry-fetch-interval-seconds: 5
     service-url:
       defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
 jwt:

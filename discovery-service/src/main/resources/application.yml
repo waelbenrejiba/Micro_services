@@ -4,6 +4,10 @@ eureka:
   client:
     register-with-eureka: false
     fetch-registry: false
+  server:
+    # sans le cache en lecture seule (rafraîchi toutes les 30 s), un service arrêté ou redémarré
+    # est visible tout de suite par la passerelle
+    use-read-only-response-cache: false
 management:
   endpoints:
     web:

@@ -141,7 +141,7 @@ la facture est créée après le redémarrage. Dans Grafana, un service arrêté
 |---|---|---|
 | Services Java | `mvn -B verify` dans le dossier du service | config 2, médecin 7, rendez-vous 31, facturation 25 |
 | `ms-consultation-service` | `npm ci` puis `npm test` (sans base ni Kafka) | 9 |
-| `ms-patient-service` | `python manage.py test` (PostgreSQL nécessaire) | 14 |
+| `ms-patient-service` | `python manage.py test` (PostgreSQL nécessaire) | 16 |
 | `frontend` | `npm ci` puis `npx ng build` | construction |
 | Parcours complet (API) | `bash scripts/demo-e2e.sh` (pile démarrée) | 36 contrôles, test de panne compris |
 | Collection Postman | `newman run postman/hopital.postman_collection.json` | 26 requêtes, 32 assertions |
@@ -165,7 +165,8 @@ encore tourné sur GitHub.
 - Chaque service a son `README.md`.
 - `observabilite/README.md` : métriques, tableau de bord, traces, mémoire.
 - `CHANGEMENTS.md` : modifications faites dans le code d'un collègue, avec la raison et le responsable.
-- `docs/CONFORMITE.md` : chaque exigence, son état et où la voir.
+- `docs/cahier-des-charges.docx` : le cahier des charges (phase 1).
+- `docs/CONFORMITE.md` : chaque exigence du professeur et du cahier des charges, son état et où la voir.
 - `docs/SOUTENANCE.md` : démonstration de 10 minutes, explication de la facturation, questions probables.
 - `frontend/README.md` : pages par rôle, appels d'API, limites.
 
@@ -180,9 +181,9 @@ encore tourné sur GitHub.
   Voir `frontend/README.md`.
 - Frontend : la connexion d'un patient laisse une ligne « 401 » dans la console du navigateur (réponse attendue
   de `/auth/login` avant l'essai sur `/auth/token/`). Aucune erreur JavaScript.
-- Juste après le redémarrage d'un service, la passerelle peut répondre 500 (« Connection refused ») ou 503 pendant
-  environ 30 s, le temps que son cache Eureka se mette à jour. La collection Postman attend la facture en relançant
-  la requête (60 s au plus).
+- Un service arrêté répond 503 par la passerelle (message JSON « … est momentanément injoignable »). Après son
+  redémarrage, la passerelle le retrouve en quelques secondes (mesuré : 3 s ; caches Eureka et load balancer de 5 s).
+  La passerelle ne réessaie jamais une requête.
 - Frontend : la police vient de Google Fonts ; sans Internet, le navigateur prend une police par défaut.
-- Le cahier des charges complet n'est pas dans le dépôt : `docs/CONFORMITE.md` s'appuie sur les exigences du
-  professeur et sur les points du cahier des charges repris dans les consignes du projet.
+- Écarts avec le cahier des charges (`docs/cahier-des-charges.docx`) : voir `docs/CONFORMITE.md` (par exemple,
+  les chemins du service patient commencent par `/api/patients/`).

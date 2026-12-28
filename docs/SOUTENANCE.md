@@ -99,7 +99,12 @@ le message : la facture est créée au redémarrage (test de panne de `demo-e2e.
    Tarif unique configurable (60 DT), copié dans la facture à sa création : un changement de tarif ne modifie
    pas les anciennes factures.
 
-10. **Quelles sont les limites ?**
+10. **Que répond la passerelle si un service est arrêté ?**
+    Un 503 avec un message JSON clair (« ms-facturation-service est momentanément injoignable… »), jamais un 500.
+    Elle relit Eureka toutes les 5 s : le service redémarré est de nouveau joignable en 3 s environ. Elle ne
+    réessaie jamais une requête : un paiement (PUT) n'est jamais envoyé deux fois.
+
+11. **Quelles sont les limites ?**
     Pas de traces Zipkin pour Node et Django ; dans le frontend, le personnel voit l'identifiant du patient et non
     son nom ; pas de renouvellement automatique du jeton ; la CI n'a pas encore tourné sur GitHub. Tout est
     listé dans `docs/CONFORMITE.md`.
