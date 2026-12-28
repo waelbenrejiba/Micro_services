@@ -102,6 +102,7 @@ un jeton `COMPTABLE` ou sans rôle reçoit 403.
 | Faille patient : compte désactivé (`is_active = False`) plutôt que supprimé à la suppression de la fiche | Le compte peut être réactivé par un administrateur ; un jeton déjà émis est refusé tout de suite dans ms-patient-service (401) |
 | Faille patient : la désactivation passe par `DELETE /api/patients/{id}/` (méthode `perform_destroy`), pas par un signal Django | Code visible au même endroit que la suppression. Une fiche supprimée depuis l'interface `/admin/` ne désactive pas le compte, mais ce compte n'a de toute façon plus aucun accès (règle de connexion et permission) |
 | Faille patient : messages de refus de simplejwt gardés en anglais (« No active account found… ») | Mêmes messages qu'avant pour un mauvais mot de passe ; ne pas les traduire évite de modifier simplejwt |
+| `integration-pousser.ps1` (hors du projet) : si la branche `integration` existe déjà, il la récupère (`git fetch`, lecture seule), vérifie qu'elle est contenue dans la branche locale et n'envoie que les nouveaux commits, sans `--force` ; sinon il s'arrête. Option `-Verifier` : toutes les vérifications, sans commit ni push | L'ancienne version s'arrêtait dès que la branche distante existait (« La branche integration existe déjà ») : elle ne pouvait servir qu'une fois |
 | Rendez-vous : `/rendezvous` limité aux 4 rôles par `hasAnyRole` dans `SecurityConfig`, autres chemins inchangés | Le comptable n'utilise pas les rendez-vous (page « Factures » : seulement `/factures`) |
 | Cahier des charges : non corrigés, notés dans `docs/CONFORMITE.md` : chemins patient en `/api/patients/`, pas de modification ni suppression d'un médecin, médecin en H2, outils de démonstration publiés, premier appel lent (jusqu'à 6 s) avant l'ouverture du disjoncteur | Changements trop larges (front-end, OpenFeign, Postman, nouvelles routes) ou hors de l'API du cahier des charges |
 
@@ -407,4 +408,4 @@ rendez-vous d'un autre patient lisible (200).
 | `scripts/demo-e2e.sh` | 2 passages de suite réussis, 36 contrôles chacun (42 s et 38 s) |
 | Newman | 26 requêtes, 32 assertions, 0 échec (commande de `docs/SOUTENANCE.md`) |
 | Parcours navigateur (Playwright) | 35 contrôles, aucune erreur JavaScript ; seules erreurs vues : les 3 « 401 » attendus de `/auth/login` (connexion patient) ; aucun 403 (la page du comptable n'appelle pas `/rendezvous`) |
-
+| `integration-pousser.ps1 -Verifier` (branche distante sur `4b3b986`) | « contenue dans la branche locale », seuls les commits locaux au-dessus de `4b3b986` à envoyer, rien d'envoyé ; dans un clone de test revenu avant `4b3b986` : arrêt « contient des commits absents d'ici » ; l'ancienne version s'arrêtait sur « existe déjà ». Le push lui-même n'a pas été lancé |
