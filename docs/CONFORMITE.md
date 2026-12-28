@@ -24,7 +24,7 @@ comparé point par point au projet dans les sections « Cahier des charges » pl
 | JWT | Fait | Jetons émis par médecin (`/auth/login`) et patient (`/auth/token/`), même clé `JWT_SECRET` ; claims `role`, `medecinId`, `patientId` ; vérifiés par la passerelle, rendez-vous, consultation, médecin et facturation | Pas de renouvellement automatique dans le frontend |
 | Patterns avancés | Fait | Passerelle, découverte de services, base par service, configuration centralisée, disjoncteur, nouvel essai, consommateur idempotent, file de messages en échec (DLT), renvoi des événements non confirmés (consultation, toutes les 30 s) | Pas de saga ni de CQRS (non demandés) |
 | Configuration centralisée | Fait | `config-service` (Spring Cloud Config, profil `native`) : passerelle, médecin, rendez-vous, facturation | Django et Node restent sur des variables d'environnement (choix documenté) |
-| CI | Partiel | `.github/workflows/ci.yml` : tests des services Java, Node et Django, construction du frontend, puis des images | Toutes les commandes ont tourné en local ; le workflow n'a pas encore tourné sur GitHub (rien n'est poussé) |
+| CI | Fait | `.github/workflows/ci.yml` : tests des services Java, Node et Django, construction du frontend, puis des images. Sur GitHub, branche `integration`, commit `4b3b986` (28/12/2026) : 10 jobs sur 10 réussis (https://github.com/waelbenrejiba/Micro_services/actions/runs/52288428975) | Les commits suivants (pas encore poussés) ont tourné en local seulement ; GitHub les testera au prochain push |
 
 ## Cahier des charges : API de chaque service (partie B)
 
@@ -62,7 +62,7 @@ comparé point par point au projet dans les sections « Cahier des charges » pl
 | Passerelle : un service injoignable donne un 503 clair | Fait | Corrigé le 28/12/2026 (avant : 500 pendant environ 1 minute). Mesure dans `CHANGEMENTS.md`, section « Passerelle » | — |
 | Performance : 95 % des requêtes en moins de 500 ms | Fait | Panneau Grafana « Latence p95 » ; trafic normal pendant 2 minutes (lectures sur médecins, rendez-vous, patients, factures) : p95 entre 23 et 58 ms selon le service | Mesuré sur une machine de développement, sans test de charge. Consultation non sollicitée par ce trafic |
 | Timeout de 2 s sur les appels entre services | Fait, avec écart | Rendez-vous → patient et médecin : 2 s (connexion et lecture) ; consultation → rendez-vous : 2 s ; passerelle → services : connexion 2 s | La passerelle attend la réponse 10 s : la clôture d'une consultation enchaîne plusieurs appels (jusqu'à 3 essais de 2 s), un délai de 2 s couperait des requêtes qui réussissent |
-| Données médicales accessibles seulement au rôle autorisé | Fait | Consultations (diagnostic, ordonnance) : rôle `MEDECIN` seulement ; les deux routes de facturation de consultation renvoient un résumé sans données médicales, jamais au patient (403) ; factures : comptable, administrateur, et le patient pour les siennes | — |
+| Données médicales accessibles seulement au rôle autorisé | Fait | Consultations (diagnostic, ordonnance) : rôle `MEDECIN` seulement ; les deux routes de facturation de consultation renvoient un résumé sans données médicales, jamais au patient (403) ; factures : comptable, administrateur, et le patient pour les siennes ; rendez-vous : patient, médecin, réception et administrateur seulement (comptable : 403) ; fiches : le patient (la sienne) et le personnel ; le compte d'une fiche supprimée est désactivé (corrigé le 28/12/2026) | Après la suppression d'une fiche, le jeton d'accès déjà émis reste valable jusqu'à 30 min dans les autres services, limité aux données de ce patient |
 | Seule la passerelle est exposée aux clients | Fait, avec écart | Aucun service métier ni aucune base n'est publié sur l'hôte : seulement la passerelle (8080) et le front-end (4200), qui passe par elle | Les outils de démonstration sont aussi publiés : Eureka 8761, configuration 8888, Prometheus 9090, Grafana 3000, Zipkin 9411 |
 | Une base par service ; facturation par événement, cohérente même si la facturation est arrêtée | Fait | Test de panne de `demo-e2e.sh` (étape 8) : consultation terminée pendant l'arrêt, facture créée au redémarrage | Médecin : H2 (voir plus haut) |
 | Métriques et traces consultables | Partiel | Prometheus (8 cibles UP), Grafana, Zipkin | Pas de traces pour Node (consultation) ni Django (patient) |
@@ -83,7 +83,7 @@ comparé point par point au projet dans les sections « Cahier des charges » pl
 
 | Vérification | Résultat |
 |---|---|
-| Tests des services | config 2, médecin 7, rendez-vous 31, facturation 25, consultation 9, patient 16 : tous passent |
+| Tests des services | config 2, médecin 7, rendez-vous 33, facturation 25, consultation 9, patient 23 : 99 tests, tous passent |
 | `scripts/demo-e2e.sh` | Réussi deux fois de suite (36 contrôles, test de panne compris) |
 | Newman (collection Postman) | 26 requêtes, 32 assertions, 0 échec, lancé juste après le test de panne |
 | Parcours navigateur (Playwright) | 5 rôles, 14 captures, aucune erreur JavaScript |

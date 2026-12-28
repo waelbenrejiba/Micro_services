@@ -34,7 +34,13 @@ Bonjour Wael, voici ce que j'ai modifié dans tes parties :
   d'une fiche avec `POST /api/patients/{id}/compte/` ; claims `role` et `patientId` dans les jetons ; un patient ne
   voit que sa fiche et n'écrit rien.
 - **Doublons** (28/12, demandé par le cahier des charges) : `POST /api/patients/` répond 409 si une fiche a déjà le
-  même nom, prénom (majuscules ignorées) et date de naissance, comme l'inscription en ligne. 16 tests.
+  même nom, prénom (majuscules ignorées) et date de naissance, comme l'inscription en ligne.
+- **Faille corrigée** (28/12) : le compte d'une fiche supprimée restait actif et recevait le rôle `RECEPTIONNISTE`
+  (il lisait toutes les fiches). Maintenant : `RECEPTIONNISTE` seulement pour `is_staff` ou les groupes
+  `Administrateurs` / `Receptionnistes` ; un compte ni patient ni personnel n'obtient aucun jeton, ni par
+  connexion ni par refresh (401), et `PatientPermission` le refuse (403) même avec un jeton déjà émis ;
+  `DELETE` d'une fiche désactive son compte dans la même transaction ; migration `0003` qui désactive les comptes
+  orphelins existants (ni le personnel ni le compte technique). 23 tests.
 - **Observabilité** : Prometheus, Grafana (tableau « Hôpital ») et Zipkin dans le compose (`observabilite/`).
 - **frontend** : extrait de ta branche `frontend` dans `frontend/`, branché au vrai back-end (plus de `demo.ts`),
   rôle lu dans le jeton, pages par rôle, Dockerfile nginx, service sur le port 4200. Ton style visuel est gardé.
@@ -58,11 +64,15 @@ Bonjour Salima, voici ce que j'ai modifié dans ton service :
   métriques et Swagger restent libres ; le profil `demo` marche toujours sans jeton.
 - **Rôle PATIENT** : il ne gère que ses rendez-vous (403 si le `patientId` est celui d'un autre, 404 pour le
   rendez-vous d'un autre). Les droits du médecin, de la réception et de l'admin ne changent pas.
-- **Tests** : aucun supprimé ; ils envoient maintenant un jeton ; 5 tests ajoutés (31 au total).
+- **Tests** : aucun supprimé ; ils envoient maintenant un jeton ; 7 tests ajoutés (33 au total).
+- **Rôles sur `/rendezvous`** (28/12) : seulement `PATIENT`, `MEDECIN`, `RECEPTIONNISTE` et `ADMIN` (claim `role`) ;
+  `COMPTABLE`, rôle inconnu ou jeton sans rôle : 403. L'appel de ms-consultation-service (jeton du médecin) marche
+  toujours.
 - Traces Zipkin (propagées par OpenFeign), `JWT_SECRET` dans `docker-compose.integration.yml`.
 - Une montée de version Java 25 faite par un outil a été annulée : ton service est revenu à son commit avant le lot 6.
 - Proposition non appliquée : pilote PostgreSQL 42.7.15 (failles corrigées), voir « À proposer à Salima ».
-Changement visible : sans jeton valide, l'API répond maintenant 401 (avant, elle faisait confiance à la passerelle).
+Changement visible : sans jeton valide, l'API répond maintenant 401 (avant, elle faisait confiance à la passerelle) ;
+un jeton `COMPTABLE` ou sans rôle reçoit 403.
 
 ## Décisions prises seul
 
@@ -88,6 +98,11 @@ Changement visible : sans jeton valide, l'API répond maintenant 401 (avant, ell
 | Eureka : cache en lecture seule désactivé plutôt que rafraîchi plus souvent | Une seule ligne de configuration ; le registre lu est toujours à jour |
 | Cahier des charges : `docs/cahier-des-charges.docx` copié depuis `Téléchargements\cahier_des_charges_hopital.docx` (deux copies identiques, même empreinte md5) | Le fichier demandé n'était pas dans `docs/` |
 | Cahier des charges : doublon de fiche à la réception refusé par 409 (même règle et même code que l'inscription en ligne) | Fonctionnalité 1 (« éviter les doublons ») ; petit écart, donc corrigé |
+| Faille patient : la règle « patient ou personnel » est la `USER_AUTHENTICATION_RULE` de simplejwt | simplejwt l'applique à la connexion ET au refresh (version 5.5.1) : une seule fonction ferme les deux chemins |
+| Faille patient : compte désactivé (`is_active = False`) plutôt que supprimé à la suppression de la fiche | Le compte peut être réactivé par un administrateur ; un jeton déjà émis est refusé tout de suite dans ms-patient-service (401) |
+| Faille patient : la désactivation passe par `DELETE /api/patients/{id}/` (méthode `perform_destroy`), pas par un signal Django | Code visible au même endroit que la suppression. Une fiche supprimée depuis l'interface `/admin/` ne désactive pas le compte, mais ce compte n'a de toute façon plus aucun accès (règle de connexion et permission) |
+| Faille patient : messages de refus de simplejwt gardés en anglais (« No active account found… ») | Mêmes messages qu'avant pour un mauvais mot de passe ; ne pas les traduire évite de modifier simplejwt |
+| Rendez-vous : `/rendezvous` limité aux 4 rôles par `hasAnyRole` dans `SecurityConfig`, autres chemins inchangés | Le comptable n'utilise pas les rendez-vous (page « Factures » : seulement `/factures`) |
 | Cahier des charges : non corrigés, notés dans `docs/CONFORMITE.md` : chemins patient en `/api/patients/`, pas de modification ni suppression d'un médecin, médecin en H2, outils de démonstration publiés, premier appel lent (jusqu'à 6 s) avant l'ouverture du disjoncteur | Changements trop larges (front-end, OpenFeign, Postman, nouvelles routes) ou hors de l'API du cahier des charges |
 
 ## Lot 7 : front-end
@@ -349,3 +364,47 @@ Contrôles : pendant l'arrêt, `PUT /factures/10/paiement` répond 503 en 0,04 s
 essai : aucun filtre `Retry` dans la configuration) ; sans jeton 401, route inconnue 404, `/medecins` 200, comme
 avant. Ensuite : `scripts/demo-e2e.sh` réussi deux fois de suite (36 contrôles chacun, test de panne compris),
 puis Newman lancé juste après : 26 requêtes, 32 assertions, 0 échec. Tests patient : 16, tous passent.
+
+## Faille des comptes patient et rôles de rendez-vous (28/12/2026)
+
+Changements de comportement : un compte ni patient ni personnel n'obtient plus de jeton (401) et n'a plus accès aux
+fiches (403) ; supprimer une fiche désactive son compte ; `/rendezvous` refuse `COMPTABLE` et les jetons sans rôle
+(403).
+
+| Fichier | Modification | Raison | À prévenir |
+|---|---|---|---|
+| `ms-patient-service/patients/comptes.py` | `est_personnel` (is_staff ou groupe `Administrateurs` / `Receptionnistes`) ; `regle_connexion` (compte actif ET patient ou personnel) ; `JetonSerializer.get_token` : `RECEPTIONNISTE` seulement pour le personnel, jamais de rôle par défaut ; `supprimer_fiche` (désactive le compte puis supprime la fiche, dans une transaction) | Faille : un compte sans fiche recevait `RECEPTIONNISTE` | Wael |
+| `ms-patient-service/config/settings.py` | `SIMPLE_JWT["USER_AUTHENTICATION_RULE"] = "patients.comptes.regle_connexion"` | Connexion et refresh refusés (401) | Wael |
+| `ms-patient-service/patients/permissions.py` | Ni patient ni personnel : 403, même en lecture ; l'écriture utilise `est_personnel` (même règle qu'avant) | Jeton émis avant la correction | Wael |
+| `ms-patient-service/patients/views.py` | `perform_destroy` appelle `supprimer_fiche` | Désactiver le compte avec la fiche | Wael |
+| `ms-patient-service/patients/migrations/0003_desactiver_comptes_orphelins.py` (nouveau) | Désactive les comptes actifs sans fiche, ni `is_staff`, ni superutilisateur, ni groupe du personnel ; retour en arrière sans effet | Comptes orphelins déjà présents | Wael |
+| `ms-patient-service/patients/test_securite_comptes.py` (nouveau) | 7 tests : connexion, refresh et ancien jeton après suppression ; transaction (suppression en échec : compte toujours actif) ; compte sans rôle (pas de jeton, 403 avec un jeton déjà émis) ; le personnel garde son accès ; migration | 6 sur 7 échouaient avant la correction (vérifié) ; celui du personnel passait déjà | Wael |
+| `ms-patient-service/README.md` | Règles des comptes, droits de la table API | — | Wael |
+| `ms-rendezvous-service/src/main/java/com/hopital/rendezvous/security/SecurityConfig.java` | Claim `role` → autorité `ROLE_…` ; `/rendezvous` et `/rendezvous/**` : `hasAnyRole("PATIENT", "MEDECIN", "RECEPTIONNISTE", "ADMIN")` | Le comptable et un jeton sans rôle n'ont rien à faire dans les rendez-vous | Salima |
+| `ms-rendezvous-service/src/test/java/com/hopital/rendezvous/RendezVousApiTest.java` | 2 tests : `COMPTABLE`, jeton sans rôle et rôle inconnu → 403 sur les 5 routes, rien ne change en base ; les 4 rôles autorisés → 200, dont `GET /rendezvous/{id}` avec le jeton du médecin (l'appel de ms-consultation-service) | Le premier échouait avant la correction (200 au lieu de 403, vérifié) | Salima |
+| `ms-rendezvous-service/README.md` | Rôles autorisés | — | Salima |
+| `docs/SOUTENANCE.md` | `demo-e2e.sh` seulement à l'étape « Panne » (préchauffage par Newman) ; minute 4 : tests patient A / B dans l'éditeur ; CI réussie sur GitHub | Demandé | — |
+| `docs/CONFORMITE.md`, `README.md` | CI : Fait (run GitHub du commit `4b3b986`, 10 jobs réussis) | Vérifié par l'API GitHub | — |
+
+**Faille reproduite en direct avant la correction** : inscription d'un patient, suppression de sa fiche par la
+réception, puis connexion de ce compte : jeton `RECEPTIONNISTE`, `GET /api/patients/count/` = 19 fiches, et un
+rendez-vous d'un autre patient lisible (200).
+
+**Après la correction (en direct)** :
+- migration `0003` au démarrage : ce compte orphelin est le seul désactivé (10 comptes patient et le compte
+  `reception` restent actifs ; requête sur `auth_user` avant et après) ; sa connexion répond 401 ;
+- nouvelle fiche supprimée : connexion 401, refresh 401, ancien jeton d'accès sur les fiches 401 ;
+- limite (notée) : ce jeton d'accès déjà émis reste valable jusqu'à 30 min dans les autres services, avec le rôle
+  `PATIENT` et son `patientId` : il ne voit que les données de ce patient (rendez-vous d'un autre : 404 ; les siens :
+  200, liste vide) ;
+- rendez-vous : jeton comptable 403, administrateur et réception 200 ; `/factures` toujours 200 pour le comptable.
+
+**Vérification complète après ces corrections** (28/12/2026) :
+
+| Vérification | Résultat |
+|---|---|
+| Tests | config 2, médecin 7, rendez-vous 33, facturation 25 (Maven dans `maven:3.9-eclipse-temurin-17`, `discovery-service` et `api-gateway` : compilation), consultation 9, patient 23 (PostgreSQL 17) : 99 tests, 0 échec |
+| `scripts/demo-e2e.sh` | 2 passages de suite réussis, 36 contrôles chacun (42 s et 38 s) |
+| Newman | 26 requêtes, 32 assertions, 0 échec (commande de `docs/SOUTENANCE.md`) |
+| Parcours navigateur (Playwright) | 35 contrôles, aucune erreur JavaScript ; seules erreurs vues : les 3 « 401 » attendus de `/auth/login` (connexion patient) ; aucun 403 (la page du comptable n'appelle pas `/rendezvous`) |
+

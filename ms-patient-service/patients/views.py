@@ -3,7 +3,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework import status
 
-from .comptes import creer_compte_pour_fiche, patient_du_compte
+from .comptes import creer_compte_pour_fiche, patient_du_compte, supprimer_fiche
 from .models import Patient
 from .serializers import PatientSerializer
 from .permissions import PatientPermission
@@ -47,6 +47,10 @@ class PatientViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_409_CONFLICT)
         self.perform_create(fiche)
         return Response(fiche.data, status=status.HTTP_201_CREATED)
+
+    def perform_destroy(self, instance):
+        # DELETE : la fiche est supprimée et son compte désactivé, dans la même transaction
+        supprimer_fiche(instance)
 
     def get_queryset(self):
         queryset = super().get_queryset()

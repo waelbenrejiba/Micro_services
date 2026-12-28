@@ -139,9 +139,9 @@ la facture est créée après le redémarrage. Dans Grafana, un service arrêté
 
 | Service | Commande | Tests |
 |---|---|---|
-| Services Java | `mvn -B verify` dans le dossier du service | config 2, médecin 7, rendez-vous 31, facturation 25 |
+| Services Java | `mvn -B verify` dans le dossier du service | config 2, médecin 7, rendez-vous 33, facturation 25 |
 | `ms-consultation-service` | `npm ci` puis `npm test` (sans base ni Kafka) | 9 |
-| `ms-patient-service` | `python manage.py test` (PostgreSQL nécessaire) | 16 |
+| `ms-patient-service` | `python manage.py test` (PostgreSQL nécessaire) | 23 |
 | `frontend` | `npm ci` puis `npx ng build` | construction |
 | Parcours complet (API) | `bash scripts/demo-e2e.sh` (pile démarrée) | 36 contrôles, test de panne compris |
 | Collection Postman | `newman run postman/hopital.postman_collection.json` | 26 requêtes, 32 assertions |
@@ -157,8 +157,8 @@ docker run --rm -v "${PWD}:/app" -v hopital-maven-cache:/root/.m2 -w /app maven:
 ```
 
 Intégration continue : `.github/workflows/ci.yml` lance les tests des services et la construction du frontend
-à chaque push, puis `docker compose build`. Ces commandes ont été lancées en local ; le workflow lui-même n'a pas
-encore tourné sur GitHub.
+à chaque push, puis `docker compose build`. Sur GitHub, il a réussi pour la branche `integration` (commit
+`4b3b986`, 10 jobs sur 10).
 
 ## Documentation
 

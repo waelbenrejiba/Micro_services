@@ -32,6 +32,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -285,6 +286,43 @@ class RendezVousApiTest {
                 .andExpect(status().isForbidden());
         mvc.perform(get("/rendezvous").header(AUTH, jeton(Map.of("role", "PATIENT", "patientId", "abc"))))
                 .andExpect(status().isForbidden());
+    }
+
+    // --- rôles autorisés sur /rendezvous ---
+
+    @Test
+    void comptableOuJetonSansRole403() throws Exception {
+        creer(1, 1, NEUF_HEURES).andExpect(status().isCreated());
+        long id = dernierId();
+        for (String refuse : List.of(jeton(Map.of("user_id", 7, "role", "COMPTABLE")),
+                jeton(Map.of("user_id", 8)), jeton(Map.of("user_id", 9, "role", "INCONNU")))) {
+            mvc.perform(get("/rendezvous").header(AUTH, refuse)).andExpect(status().isForbidden());
+            mvc.perform(get("/rendezvous/{id}", id).header(AUTH, refuse)).andExpect(status().isForbidden());
+            mvc.perform(post("/rendezvous").header(AUTH, refuse).contentType(MediaType.APPLICATION_JSON)
+                            .content(json(1, 1, DIX_HEURES)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(put("/rendezvous/{id}", id).header(AUTH, refuse).contentType(MediaType.APPLICATION_JSON)
+                            .content(json(1, 1, DIX_HEURES)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(delete("/rendezvous/{id}", id).header(AUTH, refuse)).andExpect(status().isForbidden());
+        }
+        // rien n'a changé
+        assertThat(repository.count()).isEqualTo(1);
+        RendezVous rdv = repository.findById(id).orElseThrow();
+        assertThat(rdv.estAnnule()).isFalse();
+        assertThat(rdv.getDateHeure()).isEqualTo(NEUF_HEURES);
+    }
+
+    @Test
+    void lesQuatreRolesAutorisesAccedentAuxRendezVous() throws Exception {
+        creer(1, 1, NEUF_HEURES).andExpect(status().isCreated());
+        long id = dernierId();
+        for (String autorise : List.of(jetonPatient(1), RECEPTION, MEDECIN_ACCEPTE,
+                jeton(Map.of("user_id", 2, "role", "ADMIN")))) {
+            mvc.perform(get("/rendezvous").header(AUTH, autorise)).andExpect(status().isOk());
+            // GET /rendezvous/{id} avec le jeton du médecin : l'appel de ms-consultation-service
+            mvc.perform(get("/rendezvous/{id}", id).header(AUTH, autorise)).andExpect(status().isOk());
+        }
     }
 
     // --- outils ---

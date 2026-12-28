@@ -39,17 +39,24 @@ Un jeton obtenu par `/auth/token/refresh/` garde ces claims.
 - Connexion : `POST /auth/token/` avec `username` = l'email.
 - Un patient ne voit que sa fiche (liste, `count`, recherche) ; la fiche d'un autre répond 404 ; aucune écriture (403).
 - Les fiches existantes restent sans compte (champ en lecture `a_compte`).
+- Supprimer une fiche (`DELETE /api/patients/{id}/`) désactive son compte, dans la même transaction : plus de
+  connexion, le jeton `refresh` ne donne plus rien, et le jeton d'accès déjà émis est refusé ici (401).
+  Ce jeton d'accès reste valable jusqu'à 30 min dans les autres services, limité aux données de ce patient.
+- Rôle `RECEPTIONNISTE` seulement pour le personnel : compte `is_staff` ou groupe `Administrateurs` /
+  `Receptionnistes`. Un compte ni patient ni personnel n'obtient aucun jeton (401) et, avec un jeton déjà émis,
+  est refusé partout (403), même en lecture. La migration `0003` désactive les comptes de ce type déjà présents
+  (fiches supprimées avant la correction) ; le personnel et le compte technique de rendez-vous ne changent pas.
 
 ## API
 
 | Méthode | Chemin | Droits |
 |---|---|---|
-| GET | `/api/patients/` | utilisateur connecté |
-| GET | `/api/patients/{id}/` | utilisateur connecté |
-| GET | `/api/patients/count/` | utilisateur connecté |
+| GET | `/api/patients/` | patient (sa fiche seulement) ou personnel |
+| GET | `/api/patients/{id}/` | patient (sa fiche seulement) ou personnel |
+| GET | `/api/patients/count/` | patient (sa fiche seulement) ou personnel |
 | POST | `/api/patients/` | administrateur (`is_staff`) ou groupe `Administrateurs` / `Receptionnistes` |
 | PUT / PATCH | `/api/patients/{id}/` | idem |
-| DELETE | `/api/patients/{id}/` | idem |
+| DELETE | `/api/patients/{id}/` | idem ; désactive aussi le compte de la fiche |
 | POST | `/api/patients/{id}/compte/` | idem : crée le compte d'une fiche existante |
 | POST | `/api/auth/register/patient/` | public |
 

@@ -37,7 +37,7 @@ Corps de POST et PUT (mettre une date future) :
 
 - **400** : champ manquant ou date passée
 - **401** : jeton absent, invalide, expiré ou de rafraîchissement
-- **403** : patient qui agit pour un autre patient
+- **403** : patient qui agit pour un autre patient ; rôle non autorisé (`COMPTABLE`, jeton sans rôle)
 - **404** : patient, médecin ou rendez-vous inconnu
 - **409** : médecin non disponible, créneau déjà pris, patient déjà occupé, rendez-vous annulé
 - **503** : service patient ou médecin en panne
@@ -99,6 +99,8 @@ Le code des services médecin et patient n'est pas modifié. `docker-compose.int
 - **Rôle PATIENT** (claim `role`, avec `patientId`) : il crée, voit, reporte et annule seulement ses rendez-vous.
   `patientId` du corps ou du filtre différent du sien : 403 ; sans filtre, la liste ne contient que les siens ;
   rendez-vous d'un autre : 404 ; jeton patient sans `patientId` valide : 403. Les autres rôles ne changent pas.
+- **Rôles autorisés sur `/rendezvous`** : `PATIENT`, `MEDECIN`, `RECEPTIONNISTE`, `ADMIN`. `COMPTABLE`, un rôle
+  inconnu ou un jeton sans claim `role` : 403.
 - **Compte patient** : ms-patient-service n'accepte que ses propres jetons. Ce service s'y connecte donc avec son compte
   (`PATIENT_USER`, `PATIENT_PASSWORD`) et renouvelle son jeton quand il expire.
 - **Disponibilités** : `jour` accepte `Lundi` (chaque semaine), `2027-01-11` ou `11/01/2027` ;

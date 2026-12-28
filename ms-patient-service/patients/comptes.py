@@ -5,6 +5,7 @@ from django.core.exceptions import ValidationError as ErreurDjango
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from rest_framework import serializers, status
+from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -16,9 +17,38 @@ from .serializers import PatientSerializer
 EMAIL_DEJA_UTILISE = "Un compte existe déjà avec cet email."
 
 
+# Groupes du personnel (réception, administration), en plus des comptes is_staff
+GROUPES_PERSONNEL = ["Administrateurs", "Receptionnistes"]
+
+
 def patient_du_compte(user):
     """Fiche du patient connecté, ou None (réception, administrateur, compte technique)."""
     return getattr(user, "patient", None)
+
+
+def est_personnel(user):
+    """Réception ou administration : compte is_staff, ou groupe Administrateurs / Receptionnistes."""
+    return user.is_staff or user.groups.filter(name__in=GROUPES_PERSONNEL).exists()
+
+
+def regle_connexion(user):
+    """USER_AUTHENTICATION_RULE de simplejwt, appliquée à la connexion ET à /api/auth/token/refresh/.
+
+    Seuls un patient (compte lié à une fiche) et le personnel obtiennent un jeton. Un compte
+    désactivé, ou sans fiche ni rôle du personnel (fiche supprimée), n'obtient rien : 401.
+    """
+    return (user is not None and user.is_active
+            and (patient_du_compte(user) is not None or est_personnel(user)))
+
+
+def supprimer_fiche(patient):
+    """Supprime la fiche et désactive son compte, dans une seule transaction (tout ou rien)."""
+    with transaction.atomic():
+        compte = patient.compte
+        if compte is not None:
+            compte.is_active = False
+            compte.save(update_fields=["is_active"])
+        patient.delete()
 
 
 class JetonSerializer(TokenObtainPairSerializer):
@@ -35,8 +65,10 @@ class JetonSerializer(TokenObtainPairSerializer):
         if patient is not None:
             jeton["role"] = "PATIENT"
             jeton["patientId"] = str(patient.id)
-        else:
+        elif est_personnel(user):
             jeton["role"] = "RECEPTIONNISTE"
+        else:  # déjà refusé par regle_connexion ; par sécurité, jamais de rôle par défaut
+            raise AuthenticationFailed("Ce compte n'a accès à aucune donnée.")
         return jeton
 
     def validate(self, attrs):

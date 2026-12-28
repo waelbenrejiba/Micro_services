@@ -5,8 +5,12 @@
 ```bash
 docker compose up -d --build        # 3 à 5 minutes la première fois
 docker compose ps                   # tout "healthy" (api-gateway n'a pas de healthcheck)
-bash scripts/demo-e2e.sh            # préchauffe les services et vérifie tout le parcours
+# préchauffe les services et vérifie le parcours par l'API, sans arrêter aucun service :
+MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD/postman:/etc/newman" postman/newman:6-alpine run hopital.postman_collection.json --env-var baseUrl=http://host.docker.internal:8080
 ```
+
+`scripts/demo-e2e.sh` n'est lancé qu'à l'étape « Panne » : il arrête la facturation, il ne doit jamais tourner
+pendant le parcours dans le navigateur.
 
 Ouvrir dans le navigateur, chacun dans un onglet : http://localhost:4200, http://localhost:8761 (Eureka),
 http://localhost:3000 (Grafana, `admin` / `grafana-demo-2026`, tableau « Hôpital »), http://localhost:9411 (Zipkin).
@@ -25,15 +29,16 @@ Pour changer de rôle : bouton « Déconnexion », puis se reconnecter.
 | 1:00 | Eureka | Onglet Eureka : patient, médecin, rendez-vous, consultation, facturation et passerelle, une instance chacun | Service absent : `docker compose ps`, puis `docker compose restart <service>` et attendre 30 s |
 | 2:00 | Médecin | Page de connexion → « Inscription médecin » (code `MED-2026`) → connexion → « Mon planning » : ajouter la date de demain, `09:00-12:00`, enregistrer | Message « Service indisponible » : attendre 30 s (inscription Eureka) et recommencer |
 | 3:00 | Patient | Déconnexion → « Créer un compte patient » → connexion avec l'e-mail → « Mes rendez-vous » : choisir le médecin, demain, 10:00, « Réserver ». Montrer « Reporter » | « Aucun créneau » : vérifier la date du planning du médecin (même jour) |
-| 4:00 | Sécurité patient | Dans le terminal : `bash scripts/demo-e2e.sh` tourne pendant qu'on explique ; à l'étape 3 il montre 403 (rendez-vous au nom d'un autre), 404 (rendez-vous d'un autre), 403 (consultations) | Montrer les tests patient A / patient B (voir « Questions » 4) |
+| 4:00 | Sécurité patient | Dans l'éditeur (fichiers ouverts à l'avance), montrer les tests patient A / patient B : `ms-patient-service/patients/test_comptes.py` (`test_un_patient_ne_voit_que_sa_fiche_et_n_ecrit_rien`), `RendezVousApiTest.unPatientNAccedePasAuxRendezVousDUnAutre` (404 pour le rendez-vous d'un autre, 403 pour un rendez-vous à son nom), `FactureApiTest.patientNeVoitPasLesFacturesDUnAutre`, et `test_securite_comptes.py` (fiche supprimée : le compte n'a plus accès à rien) | Fichier introuvable : rechercher le nom du test dans l'éditeur (Ctrl+Maj+F) |
 | 5:00 | Réception | Connexion `reception` → « Patients » (fiches, création d'un compte pour une fiche existante) → « Rendez-vous » (tous les rendez-vous) | — |
 | 6:00 | Consultation | Connexion médecin → « Mes rendez-vous » → lien « Consultation » → symptômes, diagnostic → « Créer » → « Terminer » | 503 : rendez-vous est arrêté, le disjoncteur est ouvert ; `docker compose start ms-rendezvous-service`, attendre 10 s |
 | 7:00 | Facture (événement) | Connexion patient → « Mes factures » : la facture apparaît (60 DT, non payée), sans bouton de paiement. Connexion comptable → « Factures » → filtre « Non payées » → mode → « Payer » | Facture absente : attendre 5 s et changer le filtre (Kafka est asynchrone) ; voir `docker compose logs ms-facturation-service` |
-| 8:00 | Panne | Le script `demo-e2e.sh` (étape 8) arrête la facturation, termine une consultation, la redémarre : la facture arrive quand même. Dans Grafana : le service passe DOWN puis UP | Lancer seulement l'étape à la main : `docker compose stop ms-facturation-service`, terminer une consultation, `docker compose start ms-facturation-service` |
+| 8:00 | Panne | Navigateur laissé de côté. Dans le terminal : `bash scripts/demo-e2e.sh` (environ 40 s). Il refait le parcours par l'API puis, à l'étape 8, arrête la facturation, termine une consultation et la redémarre : la facture arrive quand même. Dans Grafana : le service passe DOWN puis UP | Lancer seulement l'étape à la main : `docker compose stop ms-facturation-service`, terminer une consultation, `docker compose start ms-facturation-service` |
 | 9:00 | Observabilité | Grafana : requêtes par seconde, p95, erreurs, disjoncteurs, retard Kafka. Zipkin : une trace rendez-vous → médecin | Panneau vide : élargir la période à « 15 dernières minutes » |
 | 9:30 | Conclusion | `docs/CONFORMITE.md` : ce qui est fait, et les limites assumées | — |
 
-Si le navigateur pose problème : le même parcours est dans `scripts/demo-e2e.sh` et la collection Postman.
+Si le navigateur pose problème : le même parcours est dans la collection Postman (commande Newman ci-dessus).
+`demo-e2e.sh` reste réservé à l'étape « Panne ».
 
 ## ms-facturation-service en 2 minutes
 
@@ -106,5 +111,6 @@ le message : la facture est créée au redémarrage (test de panne de `demo-e2e.
 
 11. **Quelles sont les limites ?**
     Pas de traces Zipkin pour Node et Django ; dans le frontend, le personnel voit l'identifiant du patient et non
-    son nom ; pas de renouvellement automatique du jeton ; la CI n'a pas encore tourné sur GitHub. Tout est
+    son nom ; pas de renouvellement automatique du jeton. La CI, elle, a réussi sur GitHub pour la branche
+    `integration` (10 jobs : tests de chaque service, construction du frontend et des images). Tout est
     listé dans `docs/CONFORMITE.md`.
