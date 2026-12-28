@@ -31,6 +31,11 @@ public class GestionErreurs extends ResponseEntityExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, e.getMessage());
     }
 
+    @ExceptionHandler(AccesInterditException.class)
+    public ProblemDetail accesInterdit(AccesInterditException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, e.getMessage());
+    }
+
     @ExceptionHandler(ConflitRendezVousException.class)
     public ProblemDetail conflit(ConflitRendezVousException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());

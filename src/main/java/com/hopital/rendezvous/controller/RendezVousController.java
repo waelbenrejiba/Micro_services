@@ -2,6 +2,10 @@ package com.hopital.rendezvous.controller;
 
 import com.hopital.rendezvous.dto.RendezVousRequest;
 import com.hopital.rendezvous.dto.RendezVousResponse;
+import com.hopital.rendezvous.entity.RendezVous;
+import com.hopital.rendezvous.exception.AccesInterditException;
+import com.hopital.rendezvous.exception.RessourceIntrouvableException;
+import com.hopital.rendezvous.security.AccesPatient;
 import com.hopital.rendezvous.service.RendezVousService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -29,14 +33,17 @@ import java.util.UUID;
 public class RendezVousController {
 
     private final RendezVousService service;
+    private final AccesPatient acces;
 
-    public RendezVousController(RendezVousService service) {
+    public RendezVousController(RendezVousService service, AccesPatient acces) {
         this.service = service;
+        this.acces = acces;
     }
 
     @PostMapping
     @Operation(summary = "Prendre un rendez-vous")
     public ResponseEntity<RendezVousResponse> creer(@Valid @RequestBody RendezVousRequest demande) {
+        verifierPatientDuCorps(demande);
         RendezVousResponse rdv = RendezVousResponse.depuis(service.creer(demande));
         return ResponseEntity.created(URI.create("/rendezvous/" + rdv.id())).body(rdv);
     }
@@ -44,7 +51,7 @@ public class RendezVousController {
     @GetMapping("/{id}")
     @Operation(summary = "Consulter un rendez-vous")
     public RendezVousResponse trouver(@PathVariable("id") Long id) {
-        return RendezVousResponse.depuis(service.trouver(id));
+        return RendezVousResponse.depuis(trouverAutorise(id));
     }
 
     @GetMapping
@@ -52,6 +59,13 @@ public class RendezVousController {
     public List<RendezVousResponse> lister(
             @RequestParam(name = "patientId", required = false) UUID patientId,
             @RequestParam(name = "medecinId", required = false) Long medecinId) {
+        UUID moi = acces.patientConnecte();
+        if (moi != null) { // un patient ne voit que ses rendez-vous
+            if (patientId != null && !patientId.equals(moi)) {
+                throw new AccesInterditException("Vous ne pouvez voir que vos rendez-vous");
+            }
+            patientId = moi;
+        }
         return service.lister(patientId, medecinId).stream().map(RendezVousResponse::depuis).toList();
     }
 
@@ -59,6 +73,8 @@ public class RendezVousController {
     @Operation(summary = "Reporter ou modifier un rendez-vous")
     public RendezVousResponse modifier(@PathVariable("id") Long id,
                                        @Valid @RequestBody RendezVousRequest demande) {
+        trouverAutorise(id);
+        verifierPatientDuCorps(demande);
         return RendezVousResponse.depuis(service.modifier(id, demande));
     }
 
@@ -66,6 +82,25 @@ public class RendezVousController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(summary = "Annuler un rendez-vous (statut ANNULE, le créneau est libéré)")
     public void annuler(@PathVariable("id") Long id) {
+        trouverAutorise(id);
         service.annuler(id);
+    }
+
+    /** Pour un patient, le rendez-vous d'un autre est "introuvable" : on ne révèle pas qu'il existe. */
+    private RendezVous trouverAutorise(Long id) {
+        RendezVous rdv = service.trouver(id);
+        UUID moi = acces.patientConnecte();
+        if (moi != null && !moi.equals(rdv.getPatientId())) {
+            throw new RessourceIntrouvableException("Rendez-vous " + id + " introuvable");
+        }
+        return rdv;
+    }
+
+    /** Un patient ne prend ou ne déplace un rendez-vous que pour lui-même. */
+    private void verifierPatientDuCorps(RendezVousRequest demande) {
+        UUID moi = acces.patientConnecte();
+        if (moi != null && !moi.equals(demande.patientId())) {
+            throw new AccesInterditException("Vous ne pouvez gérer que vos propres rendez-vous");
+        }
     }
 }

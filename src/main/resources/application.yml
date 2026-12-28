@@ -29,6 +29,11 @@ spring:
           ms-patient-service:
             url: ${PATIENT_URL:}
 
+# Clé des jetons JWT, la même pour tous les services (HS256)
+security:
+  jwt:
+    secret: ${JWT_SECRET:cle-de-developpement-a-changer-32-caracteres}
+
 # Compte de ce service auprès de ms-patient-service (vide : transmet le jeton de l'utilisateur)
 patient:
   compte:
@@ -76,25 +81,10 @@ management:
     web:
       exposure:
         include: health,info,prometheus,circuitbreakers
+  tracing:
+    # activé par le serveur de configuration (avec l'adresse de Zipkin)
+    enabled: false
 
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
-
----
-# Profil "demo" : le service tourne seul, avec de faux services patient et médecin
-spring:
-  config:
-    activate:
-      on-profile: demo
-  cloud:
-    openfeign:
-      client:
-        config:
-          ms-patient-service:
-            url: ${PATIENT_URL:http://localhost:8081}
-          ms-medecin-service:
-            url: ${MEDECIN_URL:http://localhost:8082}
-eureka:
-  client:
-    enabled: false
