@@ -15,4 +15,4 @@ eureka:
     service-url:
       defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
 jwt:
-  secret: ${JWT_SECRET:cle-de-developpement-a-changer-32-caracteres}
+  secret: ${JWT_SECRET:<*k^7Haa.ssSecT:mCE+^.Z76Yr6zJwz@reFjZ1nv[q}
