@@ -1,0 +1,13 @@
+# Fichiers d'environnement
+.env
+.env.*
+!.env.example
+
+# Dépendances
+node_modules/
+
+# Logs
+*.log
+
+# Fichiers système
+.DS_Store
