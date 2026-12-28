@@ -10,8 +10,6 @@ spring:
   jpa:
     hibernate:
       ddl-auto: update
-medecin:
-  code: ${MEDECIN_CODE:MED-2026}
 eureka:
   client:
     service-url:
