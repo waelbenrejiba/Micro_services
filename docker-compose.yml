@@ -16,9 +16,5 @@ services:
       EUREKA_URL: "http://discovery-service:8761/eureka"
     ports: ["8080:8080"]
     depends_on: [discovery-service]
-  frontend:
-    build: ./frontend
-    ports: ["4200:80"]
-    depends_on: [api-gateway]
 volumes:
   medecin-data:
