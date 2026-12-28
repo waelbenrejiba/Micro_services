@@ -9,3 +9,5 @@ node_modules/
 # Logs
 *.log
 
+# Fichiers système
+.DS_Store
