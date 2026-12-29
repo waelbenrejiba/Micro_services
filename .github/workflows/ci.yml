@@ -18,4 +18,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: cp /dev/null .env && sh -c 'rm .env && sh generate-env.sh' && docker compose build frontend ms-patient-service ms-consultation-service
+      - run: docker compose build frontend ms-patient-service ms-consultation-service
+        env:
+          JWT_SECRET: ci-test-jwt-secret
+          MEDECIN_CODE: ci-test-medecin-code
+          ADMIN_PASSWORD: ci-test-admin-password
+          DJANGO_SECRET_KEY: ci-test-django-secret-key
+          DB_PASSWORD: ci-test-db-password
