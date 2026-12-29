@@ -9,9 +9,10 @@ class PatientPermission(BasePermission):
         if not user or not user.is_authenticated:
             return False
 
-        # Lecture accessible aux utilisateurs authentifiés.
-        if request.method in SAFE_METHODS:
-            return True
+        if not request.user.is_authenticated:
+            return False
+
+        return request.user.role in ['MEDECIN', 'ADMIN']
 
         # Écriture réservée aux administrateurs et réceptionnistes.
         return (
