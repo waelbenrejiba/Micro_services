@@ -317,7 +317,8 @@ class RendezVousApiTest {
     void lesQuatreRolesAutorisesAccedentAuxRendezVous() throws Exception {
         creer(1, 1, NEUF_HEURES).andExpect(status().isCreated());
         long id = dernierId();
-        for (String autorise : List.of(jetonPatient(1), RECEPTION, MEDECIN_ACCEPTE,
+        for (String autorise : List.of(jetonPatient(1), RECEPTION,
+                jeton(Map.of("user_id", 5, "role", "MEDECIN", "medecinId", 1)),
                 jeton(Map.of("user_id", 2, "role", "ADMIN")))) {
             mvc.perform(get("/rendezvous").header(AUTH, autorise)).andExpect(status().isOk());
             // GET /rendezvous/{id} avec le jeton du médecin : l'appel de ms-consultation-service
