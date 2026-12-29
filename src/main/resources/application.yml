@@ -8,9 +8,10 @@ spring:
     # "optional" : le service démarre même si le serveur de configuration est absent
     import: "optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888}"
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/rendezvous_db}
-    username: ${DB_USER:rendezvous}
-    password: ${DB_PASSWORD:rendezvous}
+    # valeurs fournies par le docker-compose du projet
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
   jpa:
     hibernate:
       ddl-auto: update
@@ -29,10 +30,10 @@ spring:
           ms-patient-service:
             url: ${PATIENT_URL:}
 
-# Clé des jetons JWT, la même pour tous les services (HS256)
-security:
-  jwt:
-    secret: ${JWT_SECRET:cle-de-developpement-a-changer-32-caracteres}
+# Clé des jetons JWT, la même pour tous les services (HS256). Sans valeur par défaut :
+# JWT_SECRET est obligatoire
+jwt:
+  secret: ${JWT_SECRET}
 
 # Compte de ce service auprès de ms-patient-service (vide : transmet le jeton de l'utilisateur)
 patient:

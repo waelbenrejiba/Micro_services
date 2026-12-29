@@ -58,7 +58,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "eureka.client.enabled=false",
         "patient.compte.utilisateur=rendezvous",
         "patient.compte.mot-de-passe=test",
-        "security.jwt.secret=" + RendezVousApiTest.SECRET
+        "jwt.secret=" + RendezVousApiTest.SECRET
 })
 @AutoConfigureMockMvc
 class RendezVousApiTest {

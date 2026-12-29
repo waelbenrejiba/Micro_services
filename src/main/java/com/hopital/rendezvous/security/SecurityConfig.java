@@ -49,7 +49,7 @@ public class SecurityConfig {
     }
 
     @Bean
-    JwtDecoder jwtDecoder(@Value("${security.jwt.secret}") String secret) {
+    JwtDecoder jwtDecoder(@Value("${jwt.secret}") String secret) {
         NimbusJwtDecoder decodeur = NimbusJwtDecoder
                 .withSecretKey(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"))
                 .build();
