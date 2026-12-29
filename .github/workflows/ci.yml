@@ -1,0 +1,21 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  java:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [discovery-service, api-gateway, ms-medecin-service, ms-rendezvous-service, ms-facturation-service]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: 17}
+      - run: mvn -B verify -f ${{ matrix.service }}/pom.xml
+  autres:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp /dev/null .env && sh -c 'rm .env && sh generate-env.sh' && docker compose build frontend ms-patient-service ms-consultation-service
