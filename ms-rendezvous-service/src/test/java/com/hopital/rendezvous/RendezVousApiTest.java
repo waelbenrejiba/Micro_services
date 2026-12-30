@@ -315,7 +315,10 @@ class RendezVousApiTest {
 
     @Test
     void lesQuatreRolesAutorisesAccedentAuxRendezVous() throws Exception {
-        creer(1, 1, NEUF_HEURES).andExpect(status().isCreated());
+        // rendez-vous chez le médecin du jeton MEDECIN_ACCEPTE : sinon il serait "introuvable" pour lui
+        mvc.perform(post("/rendezvous").header(AUTH, MEDECIN_ACCEPTE)
+                        .contentType(MediaType.APPLICATION_JSON).content(json(1, MEDECIN_SECURISE, NEUF_HEURES)))
+                .andExpect(status().isCreated());
         long id = dernierId();
         for (String autorise : List.of(jetonPatient(1), RECEPTION, MEDECIN_ACCEPTE,
                 jeton(Map.of("user_id", 2, "role", "ADMIN")))) {
@@ -323,6 +326,49 @@ class RendezVousApiTest {
             // GET /rendezvous/{id} avec le jeton du médecin : l'appel de ms-consultation-service
             mvc.perform(get("/rendezvous/{id}", id).header(AUTH, autorise)).andExpect(status().isOk());
         }
+    }
+
+    // --- rôle MEDECIN : seulement ses rendez-vous ---
+
+    @Test
+    void unMedecinNeVoitQueSesRendezVous() throws Exception {
+        String medecinA = MEDECIN_ACCEPTE; // médecin n° 5
+        long medecinB = 1;
+        mvc.perform(post("/rendezvous").header(AUTH, medecinA)
+                        .contentType(MediaType.APPLICATION_JSON).content(json(1, MEDECIN_SECURISE, NEUF_HEURES)))
+                .andExpect(status().isCreated());
+        long rdvDeA = dernierId();
+        creer(2, medecinB, DIX_HEURES).andExpect(status().isCreated());
+        long rdvDeB = dernierId();
+
+        // sans filtre, ou avec son propre numéro : uniquement les siens
+        mvc.perform(get("/rendezvous").header(AUTH, medecinA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(rdvDeA))
+                .andExpect(jsonPath("$[0].medecinId").value(MEDECIN_SECURISE));
+        mvc.perform(get("/rendezvous").param("medecinId", String.valueOf(MEDECIN_SECURISE)).header(AUTH, medecinA))
+                .andExpect(jsonPath("$.length()").value(1));
+        // un filtre sur un patient ne fait pas apparaître les rendez-vous de B
+        mvc.perform(get("/rendezvous").param("patientId", patient(2).toString()).header(AUTH, medecinA))
+                .andExpect(jsonPath("$.length()").value(0));
+
+        // la liste de B : refusée
+        mvc.perform(get("/rendezvous").param("medecinId", String.valueOf(medecinB)).header(AUTH, medecinA))
+                .andExpect(status().isForbidden());
+
+        // le rendez-vous de B : "introuvable" en lecture, modification et annulation
+        mvc.perform(get("/rendezvous/{id}", rdvDeB).header(AUTH, medecinA)).andExpect(status().isNotFound());
+        mvc.perform(put("/rendezvous/{id}", rdvDeB).header(AUTH, medecinA).contentType(MediaType.APPLICATION_JSON)
+                        .content(json(2, medecinB, NEUF_HEURES)))
+                .andExpect(status().isNotFound());
+        mvc.perform(delete("/rendezvous/{id}", rdvDeB).header(AUTH, medecinA)).andExpect(status().isNotFound());
+
+        // le rendez-vous de B n'a pas changé
+        RendezVous deB = repository.findById(rdvDeB).orElseThrow();
+        assertThat(deB.estAnnule()).isFalse();
+        assertThat(deB.getDateHeure()).isEqualTo(DIX_HEURES);
+        assertThat(deB.getMedecinId()).isEqualTo(medecinB);
     }
 
     // --- outils ---
