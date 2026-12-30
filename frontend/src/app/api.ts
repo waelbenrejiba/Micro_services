@@ -6,6 +6,16 @@ import { catchError, map, tap, throwError } from 'rxjs';
 export interface Patient { id?: string; assurance?: string; nom: string; prenom: string; date_naissance: string; telephone: string; }
 export interface Medecin { id: number; nom: string; prenom: string; specialite: string; email?: string; }
 export interface Dispo { jour: string; heureDebut: string; heureFin: string; }
+export interface RendezVous {
+  id: number; patientId: string; medecinId: number; dateHeure: string;
+  statut: 'CONFIRME' | 'ANNULE'; motif?: string | null;
+}
+export interface LigneOrdonnance { medicament: string; posologie: string; duree?: string; }
+export interface Saisie { symptomes: string; diagnostic: string; notes?: string; ordonnance: LigneOrdonnance[]; }
+export interface Consultation extends Saisie {
+  _id: string; rendezVousId: number; patientId: string; medecinId: number;
+  statut: 'EN_COURS' | 'TERMINEE'; dateFin?: string; createdAt?: string; updatedAt?: string;
+}
 const store = sessionStorage;
 export type Role = 'MEDECIN' | 'PATIENT' | 'ADMIN' | 'RECEPTIONNISTE' | 'COMPTABLE';
 @Injectable({ providedIn: 'root' })
@@ -52,6 +62,18 @@ export class Api {
   }
   saveDispos(id: number, d: Dispo[]) { return this.http.put(`/api/medecins/${id}/disponibilites`, d.map(x => ({ jour: x.jour, creneau: `${x.heureDebut}-${x.heureFin}` })));
   }
+
+  // Rendez-vous : pour un médecin, le serveur ne renvoie que les siens
+  rendezVousListe() { return this.http.get<RendezVous[]>('/api/rendezvous'); }
+  rendezVous(id: number) { return this.http.get<RendezVous>(`/api/rendezvous/${id}`); }
+
+  // Consultations : réservées au médecin, toujours limitées à celles du médecin connecté
+  consultations(patientId?: string) {
+    return this.http.get<Consultation[]>('/api/consultations', { params: patientId ? { patientId } : {} });
+  }
+  creerConsultation(rendezVousId: number, s: Saisie) { return this.http.post<Consultation>('/api/consultations', { rendezVousId, ...s }); }
+  modifierConsultation(id: string, s: Saisie) { return this.http.put<Consultation>(`/api/consultations/${id}`, s); }
+  terminerConsultation(id: string) { return this.http.put<Consultation>(`/api/consultations/${id}/terminer`, {}); }
 }
 
 export const auth: HttpInterceptorFn = (req, next) => {

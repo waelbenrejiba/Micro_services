@@ -72,6 +72,7 @@ export class Login {
   @if (api.role !== 'PATIENT' && api.role !== 'COMPTABLE') { <a routerLink="/patients" routerLinkActive="on">Patients</a> }
   <a routerLink="/medecins" routerLinkActive="on">Médecins</a>
   @if (api.role === 'PATIENT') { <a routerLink="/mes-rendez-vous" routerLinkActive="on">Mes rendez-vous</a> }
+  @if (api.role === 'MEDECIN') { <a routerLink="/planning" routerLinkActive="on">Mes rendez-vous</a> }
   @if (api.role === 'COMPTABLE' || api.role === 'ADMIN' || api.role === 'PATIENT') { <a routerLink="/factures" routerLinkActive="on">Factures</a> }
   <button class="ghost" (click)="api.logout()">Déconnexion</button></nav>
   <div class="content"><header><span>Portail hospitalier</span><span class="badge">{{ api.role === 'RECEPTIONNISTE' ? 'Réception' : api.role === 'ADMIN' ? 'Administration' : api.role === 'PATIENT' ? 'Espace patient' : api.role === 'COMPTABLE' ? 'Comptabilité' : 'Espace médecin' }}</span></header>
