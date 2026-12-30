@@ -3,13 +3,28 @@ services:
   discovery-service:
     restart: unless-stopped
     build: ./discovery-service
+  # configuration centralisée des services Java (voir config-service/README.md)
+  config-service:
+    restart: unless-stopped
+    build: ./config-service
+    ports: ["127.0.0.1:8888:8888"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8888/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      start_period: 40s
+      retries: 5
   api-gateway:
     restart: unless-stopped
     build: ./api-gateway
     environment:
       EUREKA_URL: http://discovery-service:8761/eureka/
       JWT_SECRET: ${JWT_SECRET:?}
+      CONFIG_ENABLED: "true"
+      CONFIG_SERVER_URL: http://config-service:8888
     ports: ["8080:8080"]
+    depends_on:
+      config-service: {condition: service_healthy}
   frontend:
     restart: unless-stopped
     build: ./frontend
@@ -29,7 +44,11 @@ services:
       COMPTABLE_PASSWORD: ${ADMIN_PASSWORD:?}
       RECEPTIONNISTE_EMAIL: reception@hopital.tn
       RECEPTIONNISTE_PASSWORD: ${ADMIN_PASSWORD:?}
+      CONFIG_ENABLED: "true"
+      CONFIG_SERVER_URL: http://config-service:8888
     volumes: ["medecin-data:/app/data"]
+    depends_on:
+      config-service: {condition: service_healthy}
   ms-patient-service:
     restart: unless-stopped
     build: ./ms-patient-service
@@ -54,8 +73,11 @@ services:
       DB_URL: jdbc:postgresql://rendezvous-db:5432/rendezvous_db
       DB_USER: app
       DB_PASSWORD: ${DB_PASSWORD:?}
+      CONFIG_ENABLED: "true"
+      CONFIG_SERVER_URL: http://config-service:8888
     depends_on:
       rendezvous-db: {condition: service_healthy}
+      config-service: {condition: service_healthy}
   ms-facturation-service:
     restart: unless-stopped
     build: ./ms-facturation-service
@@ -67,9 +89,12 @@ services:
       DB_USER: app
       DB_PASSWORD: ${DB_PASSWORD:?}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      CONFIG_ENABLED: "true"
+      CONFIG_SERVER_URL: http://config-service:8888
     depends_on:
       facturation-db: {condition: service_healthy}
       kafka: {condition: service_healthy}
+      config-service: {condition: service_healthy}
   ms-consultation-service:
     restart: unless-stopped
     build: ./ms-consultation-service

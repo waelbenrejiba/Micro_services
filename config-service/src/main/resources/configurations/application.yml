@@ -1,0 +1,7 @@
+# Réglages communs à tous les services Java branchés sur le serveur de configuration.
+# JAMAIS de secret ici (mots de passe, clé JWT) : ils restent dans les variables d'environnement.
+# Un ${VARIABLE:défaut} est résolu par le service qui reçoit la configuration, avec ses propres variables.
+# Pas de traçage ici : il n'y a pas de serveur Zipkin dans ce projet.
+logging:
+  level:
+    root: INFO

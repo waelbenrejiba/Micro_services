@@ -1,0 +1,9 @@
+facturation:
+  # en dinars tunisiens ; la variable TARIF_CONSULTATION garde la priorité si elle est définie
+  tarif-consultation: ${TARIF_CONSULTATION:60.000}
+
+logging:
+  level:
+    com.hopital.facturation: INFO
+    # réessais du consommateur Kafka (panne de base) visibles dans les journaux
+    org.springframework.kafka.listener: INFO

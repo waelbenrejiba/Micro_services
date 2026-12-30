@@ -3,7 +3,12 @@ server:
 spring:
   application:
     name: api-gateway
+  config:
+    # "optional" : la passerelle démarre même si le serveur de configuration est absent
+    import: "optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888}"
   cloud:
+    config:
+      enabled: ${CONFIG_ENABLED:false}
     gateway:
       httpclient:
         connect-timeout: 2000
