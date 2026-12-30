@@ -38,12 +38,18 @@ const trouver = async (req, res) => {
     res.json(consultation);
 };
 
+// Toujours limité au médecin connecté ; patientId facultatif
 const historique = async (req, res) => {
+    const filtre = { medecinId: req.user.medecinId };
     const { patientId } = req.query;
-    if (typeof patientId !== "string" || !patientId) {
-        return res.status(400).json({ message: "patientId obligatoire" });
+    if (patientId !== undefined) {
+        // vide ou répété (?patientId=a&patientId=b donne un tableau) : refusé
+        if (typeof patientId !== "string" || !patientId) {
+            return res.status(400).json({ message: "patientId invalide" });
+        }
+        filtre.patientId = patientId;
     }
-    res.json(await Consultation.find({ patientId, medecinId: req.user.medecinId }).sort({ createdAt: -1 }));
+    res.json(await Consultation.find(filtre).sort({ createdAt: -1 }));
 };
 
 const modifier = async (req, res) => {
