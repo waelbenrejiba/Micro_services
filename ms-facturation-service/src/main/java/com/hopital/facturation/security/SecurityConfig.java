@@ -31,9 +31,12 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain filtres(HttpSecurity http) throws Exception {
         return http
+                // API sans cookie de session (jeton dans l'en-tête Authorization) : CSRF inutile
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                // règles lues dans l'ordre, la première qui correspond s'applique
                 .authorizeHttpRequests(regles -> regles
+                        // santé (Docker), métriques (Prometheus) et Swagger : sans jeton
                         .requestMatchers("/actuator/health/**", "/actuator/prometheus",
                                 "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**", "/error").permitAll()
                         // le patient lit (ses factures seulement, voir FactureService), il ne paie pas en ligne

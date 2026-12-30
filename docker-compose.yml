@@ -1,9 +1,10 @@
 name: hopital
 services:
+
   discovery-service:
     restart: unless-stopped
     build: ./discovery-service
-  # configuration centralisée des services Java (voir config-service/README.md)
+    ports: ["127.0.0.1:8761:8761"]
   config-service:
     restart: unless-stopped
     build: ./config-service

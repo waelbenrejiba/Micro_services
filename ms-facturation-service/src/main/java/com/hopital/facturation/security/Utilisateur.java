@@ -12,6 +12,11 @@ import java.util.UUID;
  */
 public record Utilisateur(UUID patientId) {
 
+    /**
+     * Lit les claims "role" et "patientId" du jeton déjà vérifié par Spring Security.
+     *
+     * @throws AccesInterditException (403) jeton PATIENT sans patientId, ou patientId qui n'est pas un UUID
+     */
     public static Utilisateur depuis(Jwt jwt) {
         if (!"PATIENT".equals(jwt.getClaimAsString("role"))) {
             return new Utilisateur(null); // COMPTABLE ou ADMIN : la sécurité a déjà vérifié le rôle
@@ -23,6 +28,7 @@ public record Utilisateur(UUID patientId) {
         }
     }
 
+    /** Vrai pour un patient : ses lectures doivent être limitées à ses propres factures. */
     public boolean estPatient() {
         return patientId != null;
     }

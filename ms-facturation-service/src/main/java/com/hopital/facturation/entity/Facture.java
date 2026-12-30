@@ -68,6 +68,11 @@ public class Facture {
         // requis par JPA
     }
 
+    /**
+     * Nouvelle facture, créée à la réception d'un événement "consultation-terminee".
+     * Elle part NON_PAYEE, datée de maintenant. Le montant est copié ici : un changement
+     * de tarif ultérieur ne modifie pas les factures déjà émises.
+     */
     public Facture(String consultationId, Long rendezVousId, UUID patientId, Long medecinId, BigDecimal montant) {
         this.consultationId = consultationId;
         this.rendezVousId = rendezVousId;
@@ -78,6 +83,10 @@ public class Facture {
         this.dateEmission = LocalDateTime.now();
     }
 
+    /**
+     * Passe la facture à PAYEE et note la date et le mode de paiement (mode éventuellement null).
+     * Ne vérifie pas si elle était déjà payée : c'est fait avant, dans FactureService.payer.
+     */
     public void payer(ModePaiement mode) {
         this.statut = StatutFacture.PAYEE;
         this.datePaiement = LocalDateTime.now();

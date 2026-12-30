@@ -18,9 +18,14 @@ public class ConsultationTermineeListener {
         this.service = service;
     }
 
+    /**
+     * Appelée par Spring Kafka pour chaque message du topic "consultation-terminee"
+     * (groupe ms-facturation-service). Le JSON est déjà converti en
+     * {@link ConsultationTermineeEvenement} par le JsonDeserializer configuré dans application.yml.
+     */
     @KafkaListener(topics = KafkaConfig.TOPIC)
     public void recevoir(ConsultationTermineeEvenement evenement) {
-        evenement.verifier();
-        service.creerDepuisEvenement(evenement);
+        evenement.verifier();                    // invalide : EvenementInvalideException, donc DLT
+        service.creerDepuisEvenement(evenement); // base en panne : exception, donc nouvel essai
     }
 }

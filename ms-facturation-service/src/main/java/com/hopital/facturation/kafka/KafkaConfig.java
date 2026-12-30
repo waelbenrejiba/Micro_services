@@ -31,9 +31,12 @@ import java.util.Map;
 @Configuration
 public class KafkaConfig {
 
+    /** Topic écouté, alimenté par ms-consultation-service (même nom côté Node.js). */
     public static final String TOPIC = "consultation-terminee";
+    /** "Dead letter topic" : les messages impossibles à traiter y sont mis de côté pour analyse. */
     public static final String TOPIC_DLT = "consultation-terminee-dlt";
 
+    /** Crée les deux topics au démarrage s'ils n'existent pas (1 partition, 1 réplique : un seul broker). */
     @Bean
     NewTopic topicConsultationTerminee() {
         return TopicBuilder.name(TOPIC).partitions(1).replicas(1).build();
