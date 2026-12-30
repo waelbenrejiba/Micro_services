@@ -1,0 +1,9 @@
+global:
+  scrape_interval: 15s
+scrape_configs:
+  - job_name: rendezvous
+    metrics_path: /actuator/prometheus
+    static_configs: [{targets: ["ms-rendezvous-service:8083"]}]
+  - job_name: facturation
+    metrics_path: /actuator/prometheus
+    static_configs: [{targets: ["ms-facturation-service:8085"]}]

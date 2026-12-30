@@ -1,0 +1,16 @@
+@"
+.env
+.env.*
+!.env.example
+target/
+node_modules/
+dist/
+__pycache__/
+*.pyc
+data/
+.angular/
+.venv/
+venv/
+.idea/
+.vscode/
+"@ | Set-Content .gitignore
